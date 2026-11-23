@@ -46,3 +46,10 @@ The multi-job CargoJourneyService has no explicit restore-manifest action. The l
 2. After real station mass matches the retained manifest, cancel one loaded Dordabis consignment first: the unfinished Dordabis leg must be aborted. Return the other Dordabis consignment at origin, then cancel its now-unloaded job. Retain mail, fuel, unrelated payload, stock and history; award no payment. Do not attempt simple origin return first while the existing leg is active.
 3. Verify retained station readbacks, receipts, inventory and idempotence. Cancellation/unloading live acceptance remains pending; remote cancellation needs a separate approved scenario.
 4. Create the draft PR when scoped connector permission is available. Leave merging to Matt.
+
+## 2026-11-23 — In-app restoration continuation
+Matt approved a Frontier Pilot recovery action so players do not need simulator payload editing. [Specification](../specs/cargo-manifest-recovery.md). Implementation reuses CargoOperation plus existing guarded apply; schema 18 adds restoration flags. No simulator payload/fuel write or new executable launch has occurred during development. The installed approved 4d1f64f remains unchanged.
+
+Automated verification in progress. First local .ci-output-cargo-recovery-01: build 0 warnings/errors, 1,052 pass / 1 fail / 0 skip; station-limit test fixture invalidated its unrelated 80 kg occupant by setting every station limit to 40 kg. Corrected fixture removes those unrelated occupants only in that refusal case; production validation was not weakened. Preserve original logs.
+
+Next: complete local/hosted regression, WPF/screenshots and packaging on exact clean implementation; record artifact/hash and request its local execution approval. Then recover saved station mass using the new production action and resume cancellation. Prior approval for native MSFS recovery remains valid but is unnecessary if in-app recovery succeeds. PR creation remains scoped-connector blocked; no permission bypass.

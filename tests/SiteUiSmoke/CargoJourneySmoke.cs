@@ -159,6 +159,12 @@ Check(vm.IsChoosingStation,"Load opens the station chooser");
             var b=Descendants<Button>(control).Single(b=>b.Content?.ToString()==label);
             Check(b.Command?.CanExecute(null)==true,"Cancellation command bound: "+label);b.Command!.Execute(null);await Task.Delay(120);Pump();
         }
+        physical.Weights[5]=33;await vm.RefreshAsync();Pump();
+        var recovery=(Border)control.FindName("CargoRecoveryPanel");recovery.BringIntoView();Pump();
+        Check(recovery.IsVisible&&vm.HasCargoMismatch,"Missing saved payload exposes the inline recovery panel");
+        Save(host,Path.Combine(folder,"cargo-recovery-preview.png"));
+        await Command("Confirm cargo recovery (outside)");Check(service.Manifest!.Pending?.RestoreCommittedCargo==true&&physical.Weights[5]==33,"Recovery button saves intent without loading or changing consignments");
+        await Command("Apply cargo in cockpit");Check(physical.Weights[5]==68&&!vm.HasCargoMismatch&&physical.FuelWrites==0,"Recovery uses existing cockpit apply and retained payload without fuel writes");
         Row(first,"Unload at origin");await vm.HandleCargoAsync();await vm.HandleCargoAsync();Pump();
         Check(physical.Weights[5]==58&&service.World!.Jobs.Single(j=>j.Id==first).State==EconomyJobState.Accepted,"Origin return unloads only selected cargo and retains accepted job");
         Row(first,"Cancel job…");Check(vm.HasCancellationPreview&&vm.CancellationPreview.Contains("No financial penalty"),"Inline cancellation shows free playtest policy");

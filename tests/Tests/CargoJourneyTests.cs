@@ -603,7 +603,7 @@ public sealed class CargoJourneyTests : IDisposable
         var before=(await Store.LoadAsync())!;Assert.Equal(original.Jobs,before.Jobs);Assert.Equal(original.Shipments,before.Shipments);Assert.Equal(original.FinancialLedger,before.FinancialLedger);Assert.Equal(original.Inventories,before.Inventories);
         var s=NewService();await s.PrepareCancellationAsync("job-mine");
         Assert.Equal(before.Jobs.Single(j=>j.Id=="job-community"),s.World!.Jobs.Single(j=>j.Id=="job-community"));
-        Assert.Equal(17,JsonNode.Parse(File.ReadAllText(Store.StoragePath))!["SchemaVersion"]!.GetValue<int>());
+        Assert.Equal(LocalEconomyStateStore.CurrentSchemaVersion,JsonNode.Parse(File.ReadAllText(Store.StoragePath))!["SchemaVersion"]!.GetValue<int>());
         Assert.NotNull((await Store.LoadAsync())!.Jobs.Single(j=>j.Id=="job-mine").CargoCancellation);
     }
     [Fact] public async Task CancellationAuditRejectsInventedReturnOrMissingPhysicalReceipt()
@@ -622,6 +622,93 @@ public sealed class CargoJourneyTests : IDisposable
         Assert.Equal(4,delivered);Assert.Equal(delivered,s.World!.Inventories.Single(i=>i.LocationId==A.Id&&i.ResourceId=="medicine").AvailableQuantity);
         Assert.Equal(4,s.World.Shipments.Single(x=>x.JobId=="job-mine").DeliveredQuantity);Assert.Empty(s.World.FinancialLedger);
         Assert.Equal(6,s.World.Jobs.Single(j=>j.Id=="job-mine").CargoCancellation!.Abandoned);
+    }
+    [Fact] public async Task SavedCargoRecoveryPreservesJobsStockMoneyFuelAndUnrelatedPayload()
+    {
+        var s=await Create(true);await Handle(s,new(){{"job-mine",10},{"job-community",25}},new CargoStationAllocation(6,35));
+        await Depart(s,A);var original=s.World!;sim.Weights[5]=33;sim.Weights[0]=91;
+        s=NewService();var vm=new CargoJourneyViewModel(s,()=>Task.CompletedTask,_=>Places,()=>"SYNTHETIC");await vm.RefreshAsync();
+        Assert.True(vm.HasCargoMismatch);Assert.Equal("Confirm cargo recovery (outside)",vm.PrimaryActionText);
+        Assert.Contains("33 → 68 kg",vm.CargoRecoveryPreview);Assert.False(vm.CanEditCargo);
+        await vm.HandleCargoAsync();Assert.True(s.Manifest!.Pending!.RestoreCommittedCargo);Assert.Empty(s.Manifest.Pending.Changes);
+        Assert.NotNull(s.Manifest.Legs.Single().AbortedUtc);Assert.Equal(33,sim.Weights[5]);
+        Assert.Contains("RESTORE SAVED CARGO",vm.ManifestText);
+        s=NewService();await s.RefreshAsync();await s.ApplyAsync();
+        Assert.Equal(new decimal[]{91,30,0,0,0,68},sim.Weights);Assert.Equal(0,sim.FuelWrites);
+        Assert.Equal(original.Shipments,s.World!.Shipments);Assert.Equal(original.Jobs,s.World.Jobs);
+        Assert.Equal(original.Inventories,s.World.Inventories);Assert.Equal(original.InventoryLedger,s.World.InventoryLedger);
+        Assert.Equal(original.FinancialLedger,s.World.FinancialLedger);Assert.Equal(original.Players,s.World.Players);
+        Assert.True(s.Manifest!.History.Last().RestoredCommittedCargo);Assert.Null(s.Manifest.Pending);
+        var writes=sim.Writes;await Assert.ThrowsAsync<InvalidOperationException>(()=>s.ApplyAsync());
+        await Assert.ThrowsAsync<InvalidOperationException>(()=>s.PrepareCargoRestorationAsync());Assert.Equal(writes,sim.Writes);
+        await s.PlanLegAsync(B);Assert.Single(s.Manifest.Legs.Where(CargoJourneyKernel.IsActive));
+    }
+    [Fact] public async Task RecoveryPartialWriteAndRestartReuseIntentWithoutDuplicateMass()
+    {
+        var s=await Create();await Handle(s,new(){{"job-mine",10},{"job-community",25}},new CargoStationAllocation(5,10),new CargoStationAllocation(6,25));
+        sim.Weights[4]=0;sim.Weights[5]=33;await s.PrepareCargoRestorationAsync();sim.FailAfterStation=1;
+        await Assert.ThrowsAsync<IOException>(()=>s.ApplyAsync());Assert.NotNull(s.Manifest!.Pending);Assert.Equal(35,s.Manifest.Cargo.Sum(c=>c.Kilograms));
+        s=NewService();await s.RefreshAsync();await s.ApplyAsync();Assert.Equal(10,sim.Weights[4]);Assert.Equal(58,sim.Weights[5]);
+        Assert.Single(s.Manifest!.History.Where(h=>h.RestoredCommittedCargo));Assert.Empty(s.World!.FinancialLedger);
+    }
+    [Theory][InlineData("manual")][InlineData("baseline")][InlineData("layout")][InlineData("identity")][InlineData("airborne")][InlineData("location")][InlineData("limit")][InlineData("airframe")]
+    public async Task RecoveryRefusesAmbiguousOrTechnicallyIncompatibleState(string conflict)
+    {
+        var s=await Create();await Handle(s,new(){{"job-mine",10}},new CargoStationAllocation(6,10));sim.Weights[5]=33;
+        switch(conflict)
+        {
+            case "manual":sim.Weights[5]=34;break;
+            case "baseline":sim.Weights[5]=0;break;
+            case "layout":sim.StationPrefix="Changed ";break;
+            case "identity":sim.Sample=sim.Sample with{AircraftTitle="Other"};break;
+            case "airborne":sim.Sample=sim.Sample with{IsOnGround=false};break;
+            case "location":sim.Sample=sim.Sample with{Latitude=A.Latitude,Longitude=A.Longitude};break;
+            case "limit":sim.Weights[0]=0;sim.Weights[1]=0;sim.StationMaximum=40;break;
+            case "airframe":s=NewService(Guid.NewGuid());break;
+        }
+        var writes=sim.Writes;await Assert.ThrowsAsync<InvalidOperationException>(()=>s.PrepareCargoRestorationAsync());
+        Assert.Equal(writes,sim.Writes);Assert.Null((await Store.LoadAsync())!.CargoAirframes.Single().Pending);
+    }
+    [Fact] public async Task RecoveryRequiresOutsideThenCockpitAndRejectsLaterManualChanges()
+    {
+        var s=await Create();await Handle(s,new(){{"job-mine",10}},new CargoStationAllocation(6,10));sim.Weights[5]=33;
+        var outside=false;var seated=false;s=NewService(authorize:(_,walk)=>{if(walk?!outside:!seated)throw new InvalidOperationException("Authorization required");});
+        await Assert.ThrowsAsync<InvalidOperationException>(()=>s.PrepareCargoRestorationAsync());outside=true;await s.PrepareCargoRestorationAsync();
+        await Assert.ThrowsAsync<InvalidOperationException>(()=>s.ApplyAsync());seated=true;sim.Weights[5]=34;
+        await Assert.ThrowsAsync<InvalidOperationException>(()=>s.ApplyAsync());Assert.Equal(34,sim.Weights[5]);
+        sim.Weights[5]=33;await s.ApplyAsync();Assert.Equal(43,sim.Weights[5]);Assert.Equal(0,sim.FuelWrites);
+    }
+    [Fact] public async Task RecoveryRequiresRetainedMassAndPreservesIntentAcrossFuelConflict()
+    {
+        var s=await Create();await Handle(s,new(){{"job-mine",10}},new CargoStationAllocation(6,10));sim.Weights[5]=33;
+        await s.PrepareCargoRestorationAsync();sim.DuringRetention=()=>sim.Weights[5]=33;
+        await Assert.ThrowsAsync<InvalidOperationException>(()=>s.ApplyAsync());Assert.False(s.Manifest!.Pending!.Verified);
+        sim.DuringRetention=()=>sim.FuelGallons=9;await Assert.ThrowsAsync<InvalidOperationException>(()=>s.ApplyAsync());
+        Assert.NotNull(s.Manifest.Pending);Assert.Equal(10,s.Manifest.Cargo.Sum(c=>c.Kilograms));
+        sim.DuringRetention=null;await s.RenewAuthorizationAsync();await s.ApplyAsync();Assert.Equal(43,sim.Weights[5]);Assert.Equal(9,sim.FuelGallons);Assert.Equal(0,sim.FuelWrites);
+    }
+    [Fact] public async Task Version17ManifestLoadsWithoutInventingRecoveryOrChangingEconomy()
+    {
+        var s=await Create();await Handle(s,new(){{"job-mine",10}},new CargoStationAllocation(6,10));var original=s.World!;
+        var json=JsonNode.Parse(File.ReadAllText(Store.StoragePath))!;json["SchemaVersion"]=17;
+        foreach(var m in json["World"]!["CargoAirframes"]!.AsArray())foreach(var h in m!["History"]!.AsArray())h!.AsObject().Remove("RestoredCommittedCargo");
+        File.WriteAllText(Store.StoragePath,json.ToJsonString());var loaded=(await Store.LoadAsync())!;
+        Assert.Equal(original.Shipments,loaded.Shipments);Assert.Equal(original.FinancialLedger,loaded.FinancialLedger);Assert.Equal(original.Inventories,loaded.Inventories);
+        Assert.Null(loaded.CargoAirframes.Single().Pending);Assert.False(loaded.CargoAirframes.Single().History.Last().RestoredCommittedCargo);
+        Assert.Equal(18,JsonNode.Parse(File.ReadAllText(Store.StoragePath))!["SchemaVersion"]!.GetValue<int>());
+    }
+    [Fact] public async Task RestorationCannotChangeOwnedTargetsOrBypassPassengerCustody()
+    {
+        var s=await Create();await Handle(s,new(){{"job-mine",10}},new CargoStationAllocation(6,10));sim.Weights[5]=33;
+        await s.PrepareCargoRestorationAsync();var w=s.World!;var m=s.Manifest!;var p=m.Pending!;
+        Assert.Throws<InvalidDataException>(()=>CargoJourneyKernel.Replace(w,m with{Pending=p with{Targets=p.Targets.Select(t=>t.StationIndex==6?t with{BaselineKilograms=32,TargetKilograms=42}:t).ToArray()}}));
+        Assert.Throws<InvalidDataException>(()=>CargoJourneyKernel.Replace(w,m with{Pending=p with{Changes=[new("job-mine",10,0)]}}));
+        var person=PassengerTransportKernel.WithWeights(PassengerTransportKernel.Plan("recovery-conflict",1,true),[70]);
+        var snapshot=await sim.ReadAsync("");var intent=PassengerLoadPlanner.Board(person,sim.Resolve("fixture",snapshot),snapshot,airframe);
+        person=person with{State=PassengerCarriageState.Boarding,Payload=intent};
+        await Store.ApplyAsync(current=>new((current with{Revision=current.Revision+1,PassengerTransports=[person]}).EnsureValid(),true));
+        var writes=sim.Writes;await Assert.ThrowsAsync<InvalidOperationException>(()=>s.ApplyAsync());Assert.Equal(writes,sim.Writes);
+        await s.CancelUnappliedPlanAsync();await Assert.ThrowsAsync<InvalidOperationException>(()=>s.PrepareCargoRestorationAsync());
     }
     public void Dispose() { if(Directory.Exists(root)) Directory.Delete(root,true); }
 }

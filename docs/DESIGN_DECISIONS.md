@@ -333,3 +333,6 @@ Matt chose fresh available jobs on each Refresh work click. This supersedes the 
 
 ## 2026-11-21 — Free cargo cancellation during playtesting
 Matt superseded the earlier away-from-origin penalty: no penalty anywhere while bugs may require cancellation. Origin cargo returns to stock; remote cargo physically unloaded is abandoned without delivery credit, and reserved origin stock is released. No completion pay is invented. Existing payload confirmation and identity safeguards remain required. See [specification](cargo-cancellation.md).
+
+## Saved cargo recovery — 2026-11-23
+Matt approved in-app recovery for simulator-reset payload. An explicit preview/outside confirmation followed by existing cockpit apply may restore committed cargo; automatic restoration and overwriting ambiguous manual payload remain forbidden. Jobs, stock, fuel and wages do not change. Interrupted flight legs are aborted without arrival credit, completed history remains intact. See [scope](specs/cargo-manifest-recovery.md).

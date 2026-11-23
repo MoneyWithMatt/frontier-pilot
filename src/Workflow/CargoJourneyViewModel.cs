@@ -107,6 +107,7 @@ public static class CargoDispatchDocument
         b.AppendLine("Simulator observation is live information, not ownership.");
         if (m.Pending is {} p)
         {
+            if(p.RestoreCommittedCargo)b.AppendLine("RESTORE SAVED CARGO / NO CONSIGNMENT, INVENTORY OR PAYMENT CHANGE");
             if(p.CancelJobId is {} cancel)b.AppendLine("CANCEL JOB AFTER VERIFIED UNLOAD: "+cancel+" / NO PENALTY / NO DELIVERY PAY");
             Rule(); b.AppendLine("PROPOSED / PENDING - NOT CONFIRMED ABOARD"); b.AppendLine(p.Id);
             foreach (var c in p.Changes) b.AppendLine($"{c.JobId}: {c.Before:0.###} -> {c.After:0.###} kg aboard");
@@ -114,7 +115,7 @@ public static class CargoDispatchDocument
             if (p.Problem is not null) b.AppendLine("RECOVERY REQUIRED: " + p.Problem);
         }
         Rule(); b.AppendLine("RECENT COMMITTED PICKUPS / DELIVERIES");
-        foreach (var h in m.History.TakeLast(6)) b.AppendLine($"{h.Utc:u} / {w.Locations.Single(x => x.Id == h.LocationId).Name}\n{h.Id} / retained {h.KilogramsAboard:0.###} kg"+(h.CancelledJobId is {} cancelled?$" / cancelled {cancelled}, no penalty":""));
+        foreach (var h in m.History.TakeLast(6)) b.AppendLine($"{h.Utc:u} / {w.Locations.Single(x => x.Id == h.LocationId).Name}\n{h.Id} / retained {h.KilogramsAboard:0.###} kg"+(h.RestoredCommittedCargo?" / restored saved physical cargo":"")+(h.CancelledJobId is {} cancelled?$" / cancelled {cancelled}, no penalty":""));
         Rule(); b.AppendLine("PILOT RESPONSIBILITY: weight, balance and performance.\nNo dispatch clearance or approval is implied."); return b.ToString();
     }
 }
@@ -160,11 +161,13 @@ public sealed class CargoJourneyViewModel : INotifyPropertyChanged
     public CargoStop? SelectedStop { get; set; }
     public string Status => status;
     public string TechnicalDetails=>technicalDetails;
-    public bool CanEditCargo=>!busy&&service.Manifest?.Pending is null&&service.Manifest?.Legs.Any(l=>CargoJourneyKernel.IsActive(l))!=true;
+    public bool HasCargoMismatch=>service.HasCargoMismatch;
+    public string CargoRecoveryPreview=>service.CargoRecoveryPreview;
+    public bool CanEditCargo=>!busy&&!HasCargoMismatch&&service.Manifest?.Pending is null&&service.Manifest?.Legs.Any(l=>CargoJourneyKernel.IsActive(l))!=true;
     public decimal RequestedKilograms=>Consignments.Sum(c=>c.DesiredAboard);
     public string CargoSummary=>$"Confirmed aboard: {Consignments.Sum(c=>c.Aboard):0.###} kg  |  After this operation: {RequestedKilograms:0.###} kg";
     private bool FuelNeedsRecheck=>service.Manifest?.Pending?.Problem?.StartsWith("Fuel changed",StringComparison.OrdinalIgnoreCase)==true;
-    public string PrimaryActionText=>FuelNeedsRecheck?"Recheck fuel outside":service.Manifest?.Pending is not null?"Apply cargo in cockpit":"Confirm loading / unloading plan";
+    public string PrimaryActionText=>FuelNeedsRecheck?"Recheck fuel outside":service.Manifest?.Pending is not null?"Apply cargo in cockpit":HasCargoMismatch?"Confirm cargo recovery (outside)":"Confirm loading / unloading plan";
     public string NextStep
     {
         get
@@ -173,6 +176,7 @@ public sealed class CargoJourneyViewModel : INotifyPropertyChanged
             if(service.Manifest?.Pending is {} pending)return pending.Problem is not null?
                 "Loading needs attention. Read the message below before retrying; the saved plan is retained.":
                 "2. Review the proposed dispatch sheet, board this aircraft, then apply cargo. Nothing is aboard until verified.";
+            if(HasCargoMismatch)return "Saved cargo differs from MSFS. Review the recovery panel, walk outside near this aircraft and confirm recovery.";
             if(service.Manifest?.Legs.SingleOrDefault(l=>CargoJourneyKernel.IsActive(l)) is {} leg)return leg.Flight is null?
                 "3. Remain stopped for ten tracking seconds, then Start flight recording before takeoff.":
                 "Flight recording active. Fly to the planned stop; remaining cargo stays aboard.";
@@ -214,7 +218,7 @@ public sealed class CargoJourneyViewModel : INotifyPropertyChanged
     {
         Fleet=fleet;FuelLoading=fuelLoading; this.service = service; this.refreshJobs = refreshJobs; this.destinations = destinations; this.registration = registration;
         PrimaryCommand=new(()=>_=HandleCargoAsync(),()=>!busy&&service.Live is not null&&
-            (service.Manifest?.Pending is not null||CanEditCargo&&PickupCargo is null&&Consignments.Any(c=>c.DesiredAboard!=c.Aboard)));
+            (service.Manifest?.Pending is not null||HasCargoMismatch||CanEditCargo&&PickupCargo is null&&Consignments.Any(c=>c.DesiredAboard!=c.Aboard)));
         LoadAvailableCommand=new(()=>SetQuantities(false),()=>CanEditCargo&&Consignments.Any(c=>c.AvailableHere>0));
         DeliverHereCommand=new(()=>SetQuantities(true),()=>CanEditCargo&&Consignments.Any(c=>c.Status=="DELIVER HERE"&&c.Aboard>0));
         DepartureCommand=new(()=>_=PrepareDepartureAsync(),()=>!busy&&service.Manifest is {Pending:null} m&&m.Cargo.Length>0&&m.Legs.All(l=>!CargoJourneyKernel.IsActive(l)||l.Flight is null));
@@ -347,6 +351,11 @@ public sealed class CargoJourneyViewModel : INotifyPropertyChanged
     {
         if(FuelNeedsRecheck){await service.RenewAuthorizationAsync();ReloadRows();return;}
         if(service.Manifest?.Pending is not null){await service.ApplyAsync();await refreshJobs();ReloadRows();return;}
+        if(HasCargoMismatch)
+        {
+            if(Pickups.Count>0||Consignments.Any(c=>c.DesiredAboard!=c.Aboard))throw new InvalidOperationException("Refresh aircraft & jobs to clear local loading edits before restoring saved cargo.");
+            await service.PrepareCargoRestorationAsync();ReloadRows();return;
+        }
         DistributeMass();
         await service.PrepareAsync(Consignments.ToDictionary(c=>c.JobId,c=>c.DesiredAboard),Stations.Select(s=>new CargoStationAllocation(s.Index,s.DesiredCargo)).ToArray());
     },false);
@@ -418,7 +427,7 @@ public sealed class CargoJourneyViewModel : INotifyPropertyChanged
         {
             var claim = m?.Stations.SingleOrDefault(x=>x.StationIndex==s.Index)?.FrontierCargoKilograms ?? 0;
             var pending=m?.Pending?.Targets.SingleOrDefault(x=>x.StationIndex==s.Index);
-            Stations.Add(new() { Index=s.Index, Name=s.Name, Actual=s.CurrentWeightKilograms, Unrelated=pending?.BaselineKilograms??s.CurrentWeightKilograms-claim,
+            Stations.Add(new() { Index=s.Index, Name=s.Name, Actual=s.CurrentWeightKilograms, Unrelated=pending?.BaselineKilograms??(claim>0?m!.Stations.Single(x=>x.StationIndex==s.Index).BaselineKilograms:s.CurrentWeightKilograms),
                 CargoAboard=claim, DesiredCargo=pending?.FrontierCargoKilograms??claim, Writable=s.IsWritable, Maximum=s.AuthoritativeMaximumKilograms, Limit=s.AuthoritativeMaximumKilograms?.ToString("0.###") ?? "Not reported" });
         }
         var selectedStationIndex=SelectedStation?.Index;
@@ -455,6 +464,7 @@ public sealed class CargoJourneyViewModel : INotifyPropertyChanged
         PrimaryCommand?.Refresh();LoadAvailableCommand?.Refresh();DeliverHereCommand?.Refresh();DepartureCommand?.Refresh();
         foreach(var name in new[]{nameof(HasCancellationPreview),nameof(CancellationPreview),nameof(CancellationActionText)})PropertyChanged?.Invoke(this,new(name));
         ConfirmCancellationCommand?.Refresh();KeepJobCommand?.Refresh();
+        PropertyChanged?.Invoke(this,new(nameof(HasCargoMismatch)));PropertyChanged?.Invoke(this,new(nameof(CargoRecoveryPreview)));
         ReadCommand.Refresh(); PrepareCommand.Refresh(); ApplyCommand.Refresh(); PlanLegCommand.Refresh(); ArmLegCommand.Refresh(); RenewCommand.Refresh(); CancelPlanCommand.Refresh(); MatchMassCommand.Refresh();
     }
 }

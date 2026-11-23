@@ -11,10 +11,11 @@ public sealed record CargoOperation(string Id, string LocationId, DateTimeOffset
     public DateTimeOffset? VerifiedUtc { get; init; }
     public bool WriteStarted { get; init; }
     public string? CancelJobId { get; init; }
+    public bool RestoreCommittedCargo { get; init; }
     public decimal? ExpectedGrossKilograms { get; init; }
 }
 public sealed record CargoHandlingReceipt(string Id, string LocationId, DateTimeOffset Utc, CargoChange[] Changes, decimal KilogramsAboard)
-{ public string? CancelledJobId { get; init; } }
+{ public string? CancelledJobId { get; init; } public bool RestoredCommittedCargo { get; init; } }
 public sealed record CargoFlightLeg(string Id, PassengerEndpoint Origin, PassengerEndpoint Destination,
     DateTimeOffset CreatedUtc, CargoPlacement[] Carried, FlightAttempt? Flight = null, DateTimeOffset? SettledUtc = null,
     string? EmployerId = null, decimal? HourlyRate = null)
@@ -68,11 +69,15 @@ public static class CargoJourneyKernel
                 throw new InvalidDataException("Cargo station claims do not match consignment mass.");
             if (m.Pending is {} p)
             {
+                if(p.RestoreCommittedCargo && (p.Changes.Length != 0 || p.CancelJobId is not null ||
+                    p.Targets.Any(t => m.Stations.SingleOrDefault(s=>s.StationIndex==t.StationIndex) is {} saved && saved.FrontierCargoKilograms>0 &&
+                        (t.BaselineKilograms!=saved.BaselineKilograms || t.FrontierCargoKilograms!=saved.FrontierCargoKilograms))))
+                    throw new InvalidDataException("Cargo restoration cannot change committed consignments or owned station targets.");
                 if(p.CancelJobId is {} cancel && (p.Changes.Length!=1 || p.Changes[0].JobId!=cancel || p.Changes[0].After!=0))
                     throw new InvalidDataException("Cancellation intent must unload exactly one complete consignment.");
                 EconomyValidation.Id(p.Id, "cargo operation");
                 p.Position.EnsureValid();
-                if (!p.Position.IsOnGround || p.Position.GroundSpeedKnots > 5 || p.CreatedUtc == default || p.AuthorizedUtc < p.CreatedUtc || p.LocationId != m.LocationId || p.Changes.Length == 0 || p.Changes.Any(x => x.Before < 0 || x.After < 0 || x.Before == x.After || !m.ManagedJobs.Contains(x.JobId)))
+                if (!p.Position.IsOnGround || p.Position.GroundSpeedKnots > 5 || p.CreatedUtc == default || p.AuthorizedUtc < p.CreatedUtc || p.LocationId != m.LocationId || !p.RestoreCommittedCargo && p.Changes.Length == 0 || p.Changes.Any(x => x.Before < 0 || x.After < 0 || x.Before == x.After || !m.ManagedJobs.Contains(x.JobId)))
                     throw new InvalidDataException("Invalid pending cargo operation.");
                 EconomyValidation.Unique(p.Changes.Select(x => x.JobId), "cargo operation consignment");
                 EconomyValidation.Unique(p.Targets.Select(x => x.StationIndex.ToString()), "cargo operation station");
@@ -194,7 +199,7 @@ public static class CargoJourneyKernel
         var cargo = m.ManagedJobs.Select(id => w.Shipments.Single(x => x.JobId == id)).Where(x => x.LoadedQuantity > 0)
             .Select(s => new CargoPlacement(s.JobId, s.Id, s.LoadedQuantity, s.DeliveredQuantity)).ToArray();
         m = m with { Revision = m.Revision + 1, Cargo = cargo, Stations = p.Targets, Pending = null,
-            History = m.History.Append(new(p.Id, p.LocationId, p.CreatedUtc, p.Changes, cargo.Sum(x => x.Kilograms))).ToArray() };
+            History = m.History.Append(new CargoHandlingReceipt(p.Id, p.LocationId, p.CreatedUtc, p.Changes, cargo.Sum(x => x.Kilograms)) { RestoredCommittedCargo=p.RestoreCommittedCargo }).ToArray() };
         return new((w with { Revision = originalRevision + 1, CargoAirframes = w.CargoAirframes.Select(x => x.Id == m.Id ? m : x).ToArray() }).EnsureValid(), true);
     }
 }

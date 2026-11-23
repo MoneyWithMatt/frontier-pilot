@@ -21,6 +21,73 @@ public sealed class CargoJourneyService(IEconomyStateStore store, IAircraftLoadi
     public PassengerEndpoint? Here => World is {} w && Live is {} l ? location(w, l.Position) : null;
     public event Action? Changed;
 
+    public bool HasCargoMismatch => Manifest is {Cargo.Length:>0,Pending:null} m && Live is {} live &&
+        m.Stations.Where(s=>s.FrontierCargoKilograms>0).Any(s=>live.PayloadStations.SingleOrDefault(a=>a.Index==s.StationIndex) is not {} actual || Math.Abs(actual.CurrentWeightKilograms-s.TargetKilograms)>.25m);
+    public string CargoRecoveryPreview
+    {
+        get
+        {
+            if(!HasCargoMismatch)return "";
+            try
+            {
+                var targets=RestorationTargets(Manifest!,Live!);
+                return "MSFS no longer matches your saved cargo. Restore the recorded load: "+string.Join("; ",targets.Where(t=>t.FrontierCargoKilograms>0).Select(t=>$"station {t.StationIndex}: {Live!.PayloadStations.Single(s=>s.Index==t.StationIndex).CurrentWeightKilograms:0.###} → {t.TargetKilograms:0.###} kg"))+
+                    ". Fuel and other stations stay unchanged. Jobs, stock and pay stay unchanged. Any unfinished flight leg is aborted without arrival credit. Walk outside near this aircraft, then confirm recovery.";
+            }
+            catch(InvalidOperationException ex){return ex.Message;}
+        }
+    }
+    private static PlannedPayloadStation[] RestorationTargets(CargoAirframeManifest m,AircraftLoadingSnapshot live)
+    {
+        if(m.Aircraft!=live.Aircraft || m.StationLayout.Length!=live.PayloadStations.Count ||
+            m.StationLayout.Any(b=>live.PayloadStations.SingleOrDefault(s=>s.Index==b.Index)?.Name!=b.Name))
+            throw new InvalidOperationException("Cannot restore: aircraft identity or station layout differs from the saved manifest.");
+        return live.PayloadStations.Select(actual=>
+        {
+            var saved=m.Stations.SingleOrDefault(s=>s.StationIndex==actual.Index);
+            if(saved is null || saved.FrontierCargoKilograms==0)return new PlannedPayloadStation(actual.Index,actual.CurrentWeightKilograms,0,actual.CurrentWeightKilograms);
+            if(Math.Abs(actual.CurrentWeightKilograms-saved.TargetKilograms)>.25m && Math.Abs(actual.CurrentWeightKilograms-saved.BaselineKilograms)>.25m)
+                throw new InvalidOperationException($"Cannot restore station {actual.Index}: observed {actual.CurrentWeightKilograms:0.###} kg is neither the saved unrelated load ({saved.BaselineKilograms:0.###} kg) nor the committed target ({saved.TargetKilograms:0.###} kg). Manual changes are preserved; resolve this station in MSFS first.");
+            if(Math.Abs(actual.CurrentWeightKilograms-saved.TargetKilograms)>.25m && !actual.IsWritable || actual.AuthoritativeMaximumKilograms is {} max && saved.TargetKilograms>max)
+                throw new InvalidOperationException($"Cannot restore station {actual.Index}: its simulator write capability or reported limit blocks the saved target.");
+            return saved with {ReadBackKilograms=null};
+        }).ToArray();
+    }
+    public async Task PrepareCargoRestorationAsync(CancellationToken token=default)
+    {
+        await gate.WaitAsync(token).ConfigureAwait(false);
+        try
+        {
+            using var lease=await AircraftPayloadOperationLease.AcquireAsync(token).ConfigureAwait(false);
+            if(LegacyRecoveryGuard is {} guard)await guard(token).ConfigureAwait(false);
+            var w=await store.LoadAsync(token).ConfigureAwait(false)??throw new InvalidOperationException("No saved cargo.");
+            NoPassengers(w);
+            var id=selectedAirframe()??throw new InvalidOperationException("Select the recorded airframe.");
+            var m=w.CargoAirframes.SingleOrDefault(x=>x.AirframeId==id)??throw new InvalidOperationException("This airframe has no saved cargo.");
+            if(m.Pending is not null || m.Cargo.Length==0)throw new InvalidOperationException("Resolve the pending plan first, or load cargo normally if the manifest is empty.");
+            var live=(await simulator.ReadAsync(sdkRoot(),token).ConfigureAwait(false)).EnsureValid();Ground(live,m);
+            AuthorizeHandling?.Invoke(live,true);
+            var here=location(w,live.Position);
+            if(here?.Id!=m.LocationId)throw new InvalidOperationException("Restore only at the manifest's last committed stop. Recovery cannot establish a new arrival.");
+            var dispatch=DispatchGuard?.Invoke(live.Aircraft,m.Cargo.Select(c=>c.JobId).ToArray());
+            if(dispatch is not null)throw new InvalidOperationException(dispatch);
+            var targets=RestorationTargets(m,live);
+            if(targets.All(t=>Math.Abs(live.PayloadStations.Single(s=>s.Index==t.StationIndex).CurrentWeightKilograms-t.TargetKilograms)<=.25m))
+                throw new InvalidOperationException("Saved cargo already matches MSFS; no restoration is needed.");
+            var p=new CargoOperation("cargo-restore-"+Guid.NewGuid().ToString("N"),m.LocationId,Now,[],live.PayloadStations.ToArray(),targets,live.Position)
+                {RestoreCommittedCargo=true,FuelBefore=live.FuelTanks.ToArray(),AuthorizedUtc=Now};
+            World=(await store.ApplyAsync(current=>
+            {
+                NoPassengers(current);
+                if(current.Revision!=w.Revision)throw new IOException("Cargo changed during recovery preview. Refresh first.");
+                return CargoJourneyKernel.Replace(current,m with {Revision=m.Revision+1,Pending=p,
+                    Legs=m.Legs.Select(l=>CargoJourneyKernel.IsActive(l)?l with {AbortedUtc=Now}:l).ToArray()});
+            },token).ConfigureAwait(false)).World;
+            monitor.Reset();Live=live;Reason="RECOVERY PLAN SAVED: board the same aircraft and apply the saved cargo. Fuel, consignments, inventory and pay are unchanged; retained readback is required.";Changed?.Invoke();
+        }
+        finally{gate.Release();}
+    }
+
     public async Task RefreshAsync(CancellationToken token = default)
     {
         await gate.WaitAsync(token).ConfigureAwait(false);
@@ -243,7 +310,7 @@ public sealed class CargoJourneyService(IEconomyStateStore store, IAircraftLoadi
                 }, token).ConfigureAwait(false)).World;
                 World = (await store.ApplyAsync(w => CargoJourneyKernel.CommitOperation(w, m.Id, p.Id,
                     (world, job) => FlightAttemptTracker.CargoDeliveryEvidence(world, m.Id, job, Now)), token).ConfigureAwait(false)).World;
-                Reason = "CONFIRMED: physical cargo readback retained; consignments, inventories and completion committed atomically.";
+                Reason = p.RestoreCommittedCargo ? "RECOVERED: saved cargo restored and retained in MSFS. Jobs, inventory, fuel and pay unchanged. Prepare a new flight leg when ready." : "CONFIRMED: physical cargo readback retained; consignments, inventories and completion committed atomically.";
             }
             catch (Exception ex)
             {
