@@ -8,7 +8,7 @@ public sealed record EnterpriseDemand(string Id,string Type,string Customer,Pass
 {public string Route=>Origin.Name+" → "+Destination.Name;public string Revenue=>DollarDisplay.Format(Gross);}
 public sealed record EnterpriseTransaction(DateTimeOffset OccurredUtc,FinancialTransactionKind Kind,string FromEntityId,string ToEntityId,decimal Amount);
 public sealed record DevelopmentDisplay(AirportDevelopment Project,decimal Delivered,decimal Incoming)
-{public string Id=>Project.Id;public string Name=>Project.Endpoint.Name;public string Summary=>$"{Name} ({Project.Identifier}) · {(Project.CompletedUtc is not null?"Economic construction complete":Project.FundedUtc is null?"Planned / unfunded":"Funded / awaiting materials")} · works {DollarDisplay.Format(Project.EarthworksCost)} · materials {Delivered:0.##}/{Project.RequiredKilograms:0.##} kg, incoming {Incoming:0.##} kg. Scenery compilation/installation is separate.";public override string ToString()=>Name;}
+{public string Id=>Project.Id;public string Name=>Project.Endpoint.Name;public string Summary=>$"{Name} ({Project.Identifier}) · {(Project.CompletedUtc is not null?"Economic construction complete":Project.FundedUtc is null?"Planned / unfunded":"Funded / awaiting materials")} · works {DollarDisplay.Format(Project.EarthworksCost)} · materials {(Project.CompletedUtc is not null?Project.RequiredKilograms:Delivered):0.##}/{Project.RequiredKilograms:0.##} kg{(Project.CompletedUtc is not null?" consumed":"")}, incoming {Incoming:0.##} kg. Scenery compilation/installation is separate.";public override string ToString()=>Name;}
 
 public sealed class EnterpriseViewModel : INotifyPropertyChanged
 {
@@ -61,10 +61,10 @@ public sealed class EnterpriseViewModel : INotifyPropertyChanged
     public SavedAirport? SelectedAirport {get;set;}
     private CompanyDisplay? selectedCompany;
     private bool showPersonalFinance;
-    public CompanyDisplay? SelectedCompany {get=>selectedCompany;set{selectedCompany=value;showPersonalFinance=false;Notify();}}
+    public CompanyDisplay? SelectedCompany {get=>selectedCompany;set{if(ReferenceEquals(selectedCompany,value))return;selectedCompany=value;showPersonalFinance=false;Notify();}}
     public string? SelectedCompanyId {get=>selectedCompany?.Id;set{if(value is not null&&Companies.FirstOrDefault(c=>c.Id==value) is {} c)SelectedCompany=c;}}
     private DevelopmentDisplay? selectedDevelopment;
-    public DevelopmentDisplay? SelectedDevelopment {get=>selectedDevelopment;set{selectedDevelopment=value;Notify();}}
+    public DevelopmentDisplay? SelectedDevelopment {get=>selectedDevelopment;set{if(ReferenceEquals(selectedDevelopment,value))return;selectedDevelopment=value;Notify();}}
     public string? SelectedDevelopmentId {get=>selectedDevelopment?.Id;set{if(value is not null&&Developments.FirstOrDefault(d=>d.Id==value) is {} d)SelectedDevelopment=d;}}
     public IReadOnlyList<EconomicOperation> ResourceOperations=>service.World?.Operations??[];
     public EconomicOperation? SelectedResourceOperation {get;set;}

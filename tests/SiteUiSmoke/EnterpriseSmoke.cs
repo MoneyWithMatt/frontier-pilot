@@ -21,6 +21,7 @@ internal static partial class Program
         Check(vm.Companies.Count==1&&vm.Companies[0].Name=="Smoke Airways","Actual company form creates named airline with its own treasury");
         Check(vm.Companies[0].Balance==1000&&service.World!.Players.Single().CachedBalance==18650,"Founding fee and initial capital use separate audited ledger accounts");
         Descendants<Button>(panel).Single(b=>b.Content?.ToString()=="Deposit personal funds").Command.Execute(null);Pump();Check(vm.Companies.Single().Balance==1500,"Actual capital deposit command updates company balance");
+        Check(Descendants<ComboBox>(panel).Single(c=>c.SelectedValuePath=="Id"&&ReferenceEquals(c.ItemsSource,vm.Companies)).SelectedValue?.ToString()==vm.SelectedCompanyId,"Company selector retains the visible selected account after capital refresh");
         Save(host,Path.Combine(folder,"alpha-companies.png"));
         var tabs=Descendants<TabControl>(panel).Single();tabs.SelectedIndex=1;Pump();
         Descendants<Button>(panel).Single(b=>b.Content?.ToString()=="Quote saved runway plan").Command.Execute(null);Pump();Check(vm.Developments.Count==1,"Actual construction quote command persists surveyed plan");
@@ -30,6 +31,7 @@ internal static partial class Program
         utc=utc.AddMinutes(3);await vm.RefreshAsync();Check(vm.Developments.Single().Delivered==10,"Real UTC construction refresh receives first partial material order");
         ground.Command.Execute(null);utc=utc.AddMinutes(3);await vm.RefreshAsync();
         Descendants<Button>(panel).Single(b=>b.Content?.ToString()=="Complete economic construction").Command.Execute(null);Pump();Check(service.World!.AirportDevelopments.Single().CompletedUtc is not null,"Actual completion command consumes all material stock");
+        Check(Descendants<ComboBox>(panel).Single(c=>c.SelectedValuePath=="Id"&&ReferenceEquals(c.ItemsSource,vm.Developments)).SelectedValue?.ToString()==vm.SelectedDevelopmentId,"Construction selector retains its selected project after completion");
         Save(host,Path.Combine(folder,"alpha-construction.png"));host.Close();
 
         var l=new AircraftMarketListing("enterprise-ui-rental",Guid.NewGuid(),"c208","Synthetic Caravan",AircraftOfferKind.Rental,26000,180,400,.8,200,null,true,"Synthetic UI profile");await store.ApplyAsync(w=>AircraftMarketKernel.Initialize(w,[l]));await store.ApplyAsync(w=>AircraftMarketKernel.Acquire(w,l.Id,EmployedCargoPrototype.PlayerId,utc,600));
