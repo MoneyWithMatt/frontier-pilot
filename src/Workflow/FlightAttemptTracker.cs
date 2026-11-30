@@ -80,7 +80,7 @@ public interface IFlightAttemptTracker
         Task.FromException(new NotSupportedException("Prototype shipment abandonment is unavailable."));
 }
 
-public sealed class FlightAttemptTracker : IFlightAttemptTracker
+public sealed partial class FlightAttemptTracker : IFlightAttemptTracker
 {
     private const double MetersPerNauticalMile = 1852;
     private readonly EconomyService economy;
@@ -101,7 +101,7 @@ public sealed class FlightAttemptTracker : IFlightAttemptTracker
         var job=world!.Jobs.Single(x=>x.Id==flight.JobId);
         if(world.LogisticsContracts.Any(x=>x.JobId==job.Id))return null;
         var employer=world.Businesses.Single(x=>x.Id==job.EmployerBusinessId);
-        return employer.PilotHourlyRate is {} rate?new(flight.WageFlightId??flight.Id,employer.Id,employer.Name,flight.VerifiedAirborneTicks,rate):null;
+        return employer.PilotHourlyRate is {} rate?new(flight.WageFlightId??flight.Id,employer.Id,employer.Name,flight.VerifiedAirborneTicks,rate){TipRate=employer.PilotTipRate}:null;
     }
     private DateTimeOffset? stationarySince, lastSampleUtc, lastValidSampleUtc;
     private bool connected;
@@ -139,7 +139,10 @@ public sealed class FlightAttemptTracker : IFlightAttemptTracker
             var distinct = jobIds.Distinct(StringComparer.Ordinal).ToArray();
             if (distinct.Length == 0) throw new InvalidOperationException("Select at least one reserved job.");
             var jobs = distinct.Select(id => world.Jobs.SingleOrDefault(x => x.Id == id) ?? throw new InvalidOperationException("Selected job does not exist.")).ToArray();
+            if (jobs.Any(x => CargoJourneyKernel.Manages(world, x.Id))) throw new InvalidOperationException("This cargo uses Cargo dispatch / manifest; its flight legs cannot be prepared by the legacy loader.");
             if (jobs.Any(x => x.State != EconomyJobState.Accepted)) throw new InvalidOperationException("Selected jobs must be accepted and reserved.");
+            if(jobs.Any(j=>j.IndependentAirframeId is not null)&&jobs.Any(j=>world.Businesses.Single(b=>b.Id==j.EmployerBusinessId).PilotHourlyRate is not null))
+                throw new InvalidOperationException("Salaried employment and freelance contracts cannot share a flight.");
             var routes = jobs.Select(x => world.Requirements.Single(r => r.Id == x.RequirementId)).Select(x => (x.OriginLocationId, x.DestinationLocationId)).Distinct().ToArray();
             if (routes.Length != 1) throw new InvalidOperationException("Jobs prepared together must have the same origin and destination.");
             var stored = await store.LoadAsync(cancellationToken).ConfigureAwait(false);
@@ -321,15 +324,8 @@ public sealed class FlightAttemptTracker : IFlightAttemptTracker
             bool persist = false, recordedAirborne = false, recordedMovement = false, recordedMaximum = false, recordedReadyToUnload = false;
             if(!sample.IsOnGround)
             {
-                if(updated.WageFlightId is null){updated=updated with {WageFlightId=updated.Id};persist=true;}
-                if(continuous && previousWageSample is {IsOnGround:false} previousPaid &&
-                    sample.ObservedUtc>previousPaid.ObservedUtc && sample.ObservedUtc-previousPaid.ObservedUtc<=options.MaximumSampleGap &&
-                    (attempt.WageObservedUtc is null||previousPaid.ObservedUtc>=attempt.WageObservedUtc))
-                {
-                    updated=updated with {VerifiedAirborneTicks=checked(updated.VerifiedAirborneTicks+(sample.ObservedUtc-previousPaid.ObservedUtc).Ticks),
-                        WageObservedUtc=sample.ObservedUtc,WageFlightId=updated.WageFlightId??updated.Id};
-                    persist=true;
-                }
+                var timed = AccumulateAirborneTime(updated, sample, previousWageSample, continuous, options);
+                persist |= timed != updated; updated = timed;
                 wageSample=sample;
             }
             if (!sample.IsOnGround && updated.FirstAirborneUtc is null)
@@ -386,8 +382,7 @@ public sealed class FlightAttemptTracker : IFlightAttemptTracker
                 }
                 if (sample.ObservedUtc - stationarySince >= options.RequiredStationaryDuration)
                 {
-                    var proof = new FlightDeliveryProof(FlightAttemptIds.DeliveryEvidence(attempt.ShipmentId), sample.ObservedUtc, FlightPosition.From(sample),
-                        attempt.FirstAirborneUtc!.Value, attempt.MovementObservedUtc!.Value, attempt.MaximumDistanceFromOriginNauticalMiles).EnsureValid();
+                    var proof = ArrivalProof(attempt, sample);
                     attempt = attempt with { State = FlightAttemptState.ReadyToUnload, DeliveryProof = proof }; persist = true;
                     observationReason = "Verified arrival is persisted. Unload cargo when ready.";
                     recordedReadyToUnload = true;
@@ -428,6 +423,7 @@ public sealed class FlightAttemptTracker : IFlightAttemptTracker
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            await RequireNoPassengerFlightAsync(cancellationToken).ConfigureAwait(false);
             if (world is not null && attempt is not null)
             {
                 var existingJob = ActiveJob(world);
@@ -484,6 +480,7 @@ public sealed class FlightAttemptTracker : IFlightAttemptTracker
             }
             var shipment = world.Shipments.Single(x => x.Id == job.ShipmentId);
             var loading = desiredLoadedKilograms > shipment.LoadedQuantity + .001m;
+            if (loading) await RequireNoPassengerFlightAsync(cancellationToken).ConfigureAwait(false);
             if (loading && attempt is null)
             {
                 UpdateStatus();
@@ -565,12 +562,14 @@ public sealed class FlightAttemptTracker : IFlightAttemptTracker
         {
             if (world is null) throw new InvalidOperationException("Economy state is unavailable.");
             var jobs = desiredLoadedByJob.Keys.Select(id => world.Jobs.SingleOrDefault(x => x.Id == id) ?? throw new InvalidOperationException("Selected cargo job does not exist.")).ToArray();
+            if (jobs.Any(x => CargoJourneyKernel.Manages(world, x.Id))) throw new InvalidOperationException("This cargo uses Cargo dispatch / manifest; its flight legs cannot be prepared by the legacy loader.");
             if (jobs.Any(x => x.State != EconomyJobState.Accepted)) throw new InvalidOperationException("Every batch shipment must remain accepted.");
             var requirements = jobs.Select(x => world.Requirements.Single(r => r.Id == x.RequirementId)).ToArray();
             if (requirements.Select(x => (x.OriginLocationId, x.DestinationLocationId)).Distinct().Count() != 1)
                 throw new InvalidOperationException("Cargo sharing one flight must have the same origin and destination.");
             var shipments = jobs.Select(x => world.Shipments.Single(s => s.Id == x.ShipmentId)).ToArray();
             var loading = jobs.Select((job, index) => desiredLoadedByJob[job.Id] > shipments[index].LoadedQuantity + .001m).Any(x => x);
+            if (loading) await RequireNoPassengerFlightAsync(cancellationToken).ConfigureAwait(false);
             var stored = await store.LoadAsync(cancellationToken).ConfigureAwait(false);
             var primary = attempt;
             if (loading)
@@ -918,7 +917,7 @@ public sealed class FlightAttemptTracker : IFlightAttemptTracker
     private FlightAttempt? SelectAttempt(EconomyWorld? world, IReadOnlyList<FlightAttempt> attempts)
     {
         if (world is null) return null;
-        var accepted = world.Jobs.Where(x => x.State == EconomyJobState.Accepted).ToArray();
+        var accepted = world.Jobs.Where(x => x.State == EconomyJobState.Accepted && !CargoJourneyKernel.Manages(world, x.Id)).ToArray();
         var current = selectedJobIds.Select(id => accepted.SingleOrDefault(x => x.Id == id)).FirstOrDefault(x => x is not null) ??
             accepted.Where(x => world.Shipments.Single(s => s.Id == x.ShipmentId).State is ShipmentState.Loaded or ShipmentState.InTransit)
                 .OrderBy(x => x.AcceptedUtc).ThenBy(x => x.Id, StringComparer.Ordinal).FirstOrDefault() ??
@@ -931,14 +930,21 @@ public sealed class FlightAttemptTracker : IFlightAttemptTracker
             throw new IOException("Flight-attempt job and shipment identity are inconsistent. File preserved.");
         return byJob;
     }
+    private async Task RequireNoPassengerFlightAsync(CancellationToken token)
+    {
+        var current = await economy.LoadAsync(token).ConfigureAwait(false);
+        if (current is not null && CargoJourneyKernel.Occupied(current)) throw new InvalidOperationException("Use Cargo dispatch / manifest for the active multi-stop journey.");
+        if (current?.PassengerTransfers.Any(x => x.State == PassengerTransferState.Boarded) == true || current?.PassengerTransports.Any(x => x.State is PassengerCarriageState.Boarding or PassengerCarriageState.Aboard or PassengerCarriageState.Arrived or PassengerCarriageState.Disembarking) == true)
+            throw new InvalidOperationException("Disembark the current passenger transfer before loading cargo.");
+    }
     private EconomyJob? ActiveJob(EconomyWorld world)
     {
         if (attempt is not null)
         {
             var attemptJob = world.Jobs.SingleOrDefault(x => x.Id == attempt.JobId);
-            if (attemptJob is not null) return attemptJob;
+            if (attemptJob is not null && !CargoJourneyKernel.Manages(world, attemptJob.Id)) return attemptJob;
         }
-        var accepted = world.Jobs.Where(x => x.State == EconomyJobState.Accepted).ToArray();
+        var accepted = world.Jobs.Where(x => x.State == EconomyJobState.Accepted && !CargoJourneyKernel.Manages(world, x.Id)).ToArray();
         return selectedJobIds.Select(id => accepted.SingleOrDefault(x => x.Id == id)).FirstOrDefault(x => x is not null) ??
             accepted.Where(x => world.Shipments.Single(s => s.Id == x.ShipmentId).State is ShipmentState.Loaded or ShipmentState.InTransit)
                 .OrderBy(x => x.AcceptedUtc).ThenBy(x => x.Id, StringComparer.Ordinal).FirstOrDefault() ??
@@ -948,7 +954,8 @@ public sealed class FlightAttemptTracker : IFlightAttemptTracker
     {
         if (attempt is null) return [];
         var all = await store.LoadAsync(cancellationToken).ConfigureAwait(false);
-        return all.Where(x => x.LoadedUtc == attempt.LoadedUtc && x.OriginLocationId == attempt.OriginLocationId &&
+        return all.Where(x => (x.Id==attempt.Id || x.State!=FlightAttemptState.Delivered && world!.Jobs.Single(j=>j.Id==x.JobId).State==EconomyJobState.Accepted) &&
+            x.LoadedUtc == attempt.LoadedUtc && x.OriginLocationId == attempt.OriginLocationId &&
             x.DestinationLocationId == attempt.DestinationLocationId && x.Aircraft == attempt.Aircraft).OrderBy(x => x.JobId, StringComparer.Ordinal).ToArray();
     }
     private async Task SaveBatchProgressAsync(FlightAttempt primary, CancellationToken cancellationToken)
@@ -1085,6 +1092,8 @@ public sealed class FlightAttemptTracker : IFlightAttemptTracker
     {
         var authored = AdditionalLocationResolver?.Invoke(locationId) ?? catalogue.Locations.SingleOrDefault(x => x.StableId == locationId);
         if (authored?.ApproximateCoordinates is { } coordinates) return coordinates;
+        var declared=world?.AirportDevelopments.Select(d=>d.Endpoint).Concat(world.RegisteredAirports.Select(a=>a.Endpoint)).DistinctBy(e=>e.Id).SingleOrDefault(e=>e.Id==locationId);
+        if(declared is not null)return new(declared.Latitude,declared.Longitude);
         var site = world?.Sites.SingleOrDefault(x => x.LocationId == locationId) ??
             throw new InvalidDataException("Flight route location has no trustworthy configured coordinates.");
         return new(site.Latitude, site.Longitude);
@@ -1093,6 +1102,8 @@ public sealed class FlightAttemptTracker : IFlightAttemptTracker
     private string PlaceName(string locationId)
     {
         if (locationId == EmployedCargoPrototype.ErosId) return "Eros (FYWE)";
+        var declared=world?.AirportDevelopments.Select(d=>d.Endpoint).Concat(world.RegisteredAirports.Select(a=>a.Endpoint)).DistinctBy(e=>e.Id).SingleOrDefault(e=>e.Id==locationId);
+        if(declared is not null)return declared.Name;
         var authored = AdditionalLocationResolver?.Invoke(locationId) ?? catalogue.Locations.SingleOrDefault(x => x.StableId == locationId);
         if (authored is not null) return authored.Name + (authored.AirportIdentifier.Value is { } code ? " (" + code + ")" : "");
         var site = world?.Sites.SingleOrDefault(x => x.LocationId == locationId) ??

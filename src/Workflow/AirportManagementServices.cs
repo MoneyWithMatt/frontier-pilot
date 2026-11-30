@@ -17,6 +17,8 @@ public sealed partial class BuilderServices
     {
         if(economyDependencyStore is null)return;
         var world=await economyDependencyStore.LoadAsync(token).ConfigureAwait(false);
+        if(world?.AirportDevelopments.Any(d=>d.AirportId==airportId)==true||world?.PlayerCompanies.Any(c=>c.Base.Id=="saved-"+airportId.ToString("N"))==true)
+            throw new InvalidOperationException("This airport has construction or a company base depending on it. Preserve it until an explicit relocation/demolition flow is implemented.");
         var site=world?.Sites.SingleOrDefault(x=>x.AirportDefinitionId==airportId.ToString("N"));
         if(site is not null)throw new InvalidOperationException($"Cannot delete this airport because economic operation site '{site.Name}' depends on it. Abandonment, relocation and demolition are not implemented.");
     }

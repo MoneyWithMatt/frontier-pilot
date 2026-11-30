@@ -43,13 +43,15 @@ public sealed class EmployedCargoJobsService : IEmployedCargoJobs
     public CareerEmployer? Employer {get;}
     private readonly EmployerDestinationCatalogue? destinations;
     public string? SelectedAircraftTypeId {get;set;}
+    public Func<Guid?>? IndependentAircraftSelector {get;set;}
     public IReadOnlyList<CompanyAircraftType> AircraftChoices(CargoJobDisplay? job)
     {
         if(Employer is null||job is null||job.Employer!=Employer.Name)return [];
         var destination=destinations!.Diagnose(Employer.Category).SingleOrDefault(x=>x.Resolved?.StableId==job.DestinationLocationId&&x.Enabled);
         return destination is null?[]:CompanyAircraft.Choices(Employer,destination,job.CargoMassKilograms);
     }
-    public string EmploymentStatus=>Employer is null?"Legacy / freelance board":$"{Employer.Name} · {Employer.WageDisplay} · paid for verified airborne time on successful delivery. {destinations!.Diagnose(Employer.Category).Count(x=>x.Enabled)} eligible destinations. Cargo only; passengers deferred.";
+    public string EmploymentStatus=>Employer is null?"Legacy / freelance board":$"{Employer.Name} · {Employer.WageDisplay} · paid for verified airborne time on successful delivery. {destinations!.Diagnose(Employer.Category).Count(x=>x.Enabled)} eligible destinations. "+
+        (Employer.Category=="Offshore"?"Cargo board; specialist transfers are on Passenger transfers.":"Cargo only; passenger transfers deferred.");
     private readonly EconomyService economy;
     private readonly NamibiaLocationCatalogueDocument catalogue;
     private readonly EmployedCargoPrototypeOptions options;
@@ -95,6 +97,12 @@ public sealed class EmployedCargoJobsService : IEmployedCargoJobs
         var current = RequirePrototype(await economy.LoadAsync(cancellationToken).ConfigureAwait(false) ??
             throw new IOException("Economy state has not been initialized."));
         var selectedType=SelectedAircraftTypeId;
+        var selectedJob=current.Jobs.Single(x=>x.Id==jobId);
+        if(current.AircraftListings.Count>0&&current.Businesses.Single(x=>x.Id==selectedJob.EmployerBusinessId).PilotHourlyRate is null)
+        {
+            await store.ApplyAsync(w=>FreelanceJobsService.Accept(w,jobId,IndependentAircraftSelector?.Invoke(),utcNow()),cancellationToken).ConfigureAwait(false);
+            return Present((await store.LoadAsync(cancellationToken).ConfigureAwait(false))!);
+        }
         if(Employer is null) _ = await economy.AcceptJobAsync(jobId, utcNow(), cancellationToken).ConfigureAwait(false);
         else await store.ApplyAsync(w=>
         {
@@ -120,7 +128,7 @@ public sealed class EmployedCargoJobsService : IEmployedCargoJobs
         return world;
     }
 
-    private EmployedCargoJobsSnapshot Present(EconomyWorld world)
+    public EmployedCargoJobsSnapshot Present(EconomyWorld world, bool freelance=false)
     {
         CargoJobDisplay Display(EconomyJob job)
         {
@@ -129,19 +137,26 @@ public sealed class EmployedCargoJobsService : IEmployedCargoJobs
             var employer = world.Businesses.Single(x => x.Id == job.EmployerBusinessId);
             var resource = world.Resources.Single(x => x.Id == requirement.ResourceId);
             var shipment = world.Shipments.SingleOrDefault(x => x.JobId == job.Id);
-            return new(job.Id, employer.Name, origin.Display, destination.Display,
+            var minutes = Math.Max(1, (int)Math.Round(Geodesy.Inverse(new(origin.Latitude, origin.Longitude),
+                new(destination.Latitude, destination.Longitude)).DistanceMeters / 1852 / 120 * 60));
+            var knownDestination = destination.Known + $" · about {minutes} min direct from {origin.Display} at 120 kt (planning estimate)";
+            var carrier=world.CompanyServices.SingleOrDefault(s=>s.JobId==job.Id);
+            return new(job.Id, carrier is null?employer.Name:world.PlayerCompanies.Single(c=>c.Id==carrier.CompanyId).Name+" · airline service", origin.Display, destination.Display,
                 requirement.Purpose ?? destination.Purpose, resource.Name, requirement.Quantity,
-                requirement.PaymentAmount, requirement.CurrencyCode, destination.Known, shipment?.Id, shipment?.State,
+                carrier?.PilotFee??requirement.PaymentAmount, requirement.CurrencyCode, knownDestination, shipment?.Id, shipment?.State,
                 requirement.OriginLocationId, requirement.DestinationLocationId, origin.Latitude, origin.Longitude,
                 destination.Latitude, destination.Longitude, shipment?.LoadedQuantity ?? 0, shipment?.DeliveredQuantity ?? 0) {
                     ExpiresUtc = job.ExpiresUtc,CompanyAircraftTypeId=job.CompanyAircraftTypeId,
                     HourlyWage=job.State==EconomyJobState.Completed||world.LogisticsContracts.Any(x=>x.JobId==job.Id)?null:employer.PilotHourlyRate,
-                    WageHistory=job.CompletedWage is {} wage?WageHistory(world,wage):null };
+                    WageHistory=job.CompletedCargoLegId is {} legId ? "Hourly wages settled once for flight leg " + legId + "; no separate job payment." : job.CompletedWage is {} wage?WageHistory(world,wage):null };
         }
 
         var operationNeedIds = world.Operations.SelectMany(x => new[] { ProspectingCampKernel.InboundNeed(x.Id), ProspectingCampKernel.OutboundNeed(x.Id) }).ToHashSet(StringComparer.Ordinal);
         var offers = world.Jobs.Where(x => x.State == EconomyJobState.Offered)
+            .Where(x=>freelance ? world.Businesses.Single(b=>b.Id==x.EmployerBusinessId).PilotHourlyRate is null : !CareerFreelanceDemandProvider.IsExchange(x.EmployerBusinessId))
             .Where(x => { var requirement = world.Requirements.Single(r => r.Id == x.RequirementId);
+                if(world.ConstructionOrders.Any(o=>o.JobId==x.Id))return true;
+                if(freelance&&CareerFreelanceDemandProvider.IsExchange(x.EmployerBusinessId))return world.RecurringDemand.Any(d=>d.NeedId==requirement.NeedId&&d.IsEnabled);
                 if (world.LogisticsContracts.Any(c => c.JobId == x.Id && c.State == OperationLogisticsContractState.Published)) return true;
                 if (operationNeedIds.Contains(requirement.NeedId)) return true;
                 if(Employer is not null)return x.EmployerBusinessId==Employer.Id&&world.RecurringDemand.Any(d=>d.NeedId==requirement.NeedId&&d.IsEnabled)&&destinations!.Diagnose(Employer.Category).Any(d=>d.Enabled&&d.Resolved?.StableId==requirement.DestinationLocationId);
@@ -165,11 +180,12 @@ public sealed class EmployedCargoJobsService : IEmployedCargoJobs
                 var coordinates = authored.ApproximateCoordinates is { } point
                     ? $"published position {point.Latitude.ToString("F6", CultureInfo.InvariantCulture)}, {point.Longitude.ToString("F6", CultureInfo.InvariantCulture)}"
                     : "published position unavailable";
-                var timing = authored.ApproximateFlightMinutesFromErosAt120Knots is { } minutes ? $" · about {minutes} min direct at 120 kt" : "";
                 var cataloguePoint = authored.ApproximateCoordinates ?? throw new InvalidDataException("Job location has no configured coordinates.");
                 return ($"{authored.Name} ({identifier})", authored.EconomicRole,
-                    $"{identifier} · {coordinates}{timing} · {authored.VerificationEvidence?.Method ?? "MSFS verification unavailable"}", cataloguePoint.Latitude, cataloguePoint.Longitude);
+                    $"{identifier} · {coordinates} · {authored.VerificationEvidence?.Method ?? "MSFS verification unavailable"}", cataloguePoint.Latitude, cataloguePoint.Longitude);
             }
+            var declared=world.AirportDevelopments.Select(d=>d.Endpoint).Concat(world.RegisteredAirports.Select(a=>a.Endpoint)).DistinctBy(e=>e.Id).SingleOrDefault(e=>e.Id==id);
+            if(declared is not null)return (declared.Name,"Funded player development or declared airport","Unverified airport/location: pilot assesses runway; verify after the flight.",declared.Latitude,declared.Longitude);
             var site = world.Sites.SingleOrDefault(x => x.LocationId == id) ?? throw new InvalidDataException("Job refers to an unknown authored or player-created location.");
             return ($"{site.Name} ({site.AirportIdentifier})", "Player-owned economic operation",
                 string.Create(CultureInfo.InvariantCulture, $"{site.AirportIdentifier} · player-created airport anchor {site.Latitude:F6}, {site.Longitude:F6}"), site.Latitude, site.Longitude);
@@ -178,7 +194,8 @@ public sealed class EmployedCargoJobsService : IEmployedCargoJobs
     private static string WageHistory(EconomyWorld world,PilotWage wage)
     {
         var payment=world.FinancialLedger.Single(x=>x.Kind==FinancialTransactionKind.PilotWage&&x.Wage?.FlightId==wage.FlightId);
-        return $"{wage.Summary}\nPaid once per flight · {payment.OccurredUtc:u}\nFlight: {wage.FlightId}\nPayment job: {payment.JobId}";
+        var tip=world.FinancialLedger.SingleOrDefault(t=>t.Kind==FinancialTransactionKind.SafariTip&&t.EvidenceId==payment.Id);
+        return $"{wage.Summary}"+(tip is null?"":$"\nSafari courtesy tip: {DollarDisplay.Format(tip.Amount)}")+$"\nPaid once per flight · {payment.OccurredUtc:u}\nFlight: {wage.FlightId}\nPayment job: {payment.JobId}";
     }
 }
 

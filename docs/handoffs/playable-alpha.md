@@ -1,0 +1,52 @@
+# Playable-alpha completion handoff
+
+## Current objective and outcome
+
+Matt's full2026-11-30 implementation request remains authoritative: complete existing `codex/playable-alpha` / draft [PR11](https://github.com/MoneyWithMatt/frontier-pilot/pull/11). [Specification](../specs/playable-alpha.md), [current acceptance/limitations](../playable-alpha-acceptance.md), [guide](../playable-alpha-player-guide.md), [live checklist](../playable-alpha-msfs-checklist.md).
+
+The integrated initial loop is implemented and synthetically accepted: career wages/tips → rental/independent cargo/passengers → purchase → funded/material-backed airfield → company/resource operations → funded airline services → personally flown jobs → restart. Live MSFS and extended human play/balance acceptance remain pending. Do not equate automated tests with native aircraft/station/platform/scenery qualification.
+
+Last application/validation commit: **7d2aa695ef1309b7abc1f34883ae5d4dae8eb6ae**, alpha0.2.0-alpha.2 (FileVersion0.2.0.1). [Hosted run123](https://github.com/MoneyWithMatt/frontier-pilot/actions/runs/46429260472) PASSED on clean identical-tree merge54e65a4f413db7357c8e5564aa4078b9d08d0d64:1014 passed /0 failed /0 skipped, zero Release warnings/errors, SDK8.0.424, nine guards, both WPF smoke, CLI historical review, packaging/uploads. Receipts/TRX/empty stderr and actual screenshots independently inspected. Later evidence-only commits do not change this retained application runtime.
+
+Only original `.local-evidence/` is untracked and must remain untouched/unstaged. Ignored downloads/helpers are under `.ci-output-alpha-api/`. No private saves/config/SDK installers/distributions are committed. No new local executable/WPF/MSFS/Package Tool execution, scenery installation or personal-save mutation. No merge/public release or repository-setting change. Only GitHub-hosted Windows CI; no subagents.
+
+## Implementation and persistence
+
+- Named Airline/ResourceOperator companies, separate ledger accounts/capital, company purchases/fleet access, existing/global airport bases, resource-operation assignment.
+- Airline allocation over real existing cargo/passenger demand. Customer gross and pilot expense settle atomically; company-funded journeys hold their own cash; route creation generates no customers or stock.
+- Independent physical passenger and observation contracts alongside existing multi-stop cargo; no salary overlap. Safe unboarded cancellation, existing loaded-cargo recovery, debt preserves existing work, observation commitments and salary/contract monitor separation.
+- Immutable construction quote/funding, partial airborne/timed-ground deliveries and inventory consumption, matching-completed-plan compilation gate, later phases and grandfathered old saved airports. No new scenery implementation/authority.
+- Safari configurable10% tips; existing wages and configurable market/construction/founding policies. Core production/consumption/UTC rules retained.
+- Economy schema19 retains prior market/cargo cancellation/refresh receipts and adds default-empty enterprise/development state. Existing camps migrate to zero-opening company accounts without copying personal money or rewriting old contracts. Fleet2/career3 retained. Corrupt/future stores preserved/refused.
+- Final selector fix keeps reference-stable observable company/project display rows, updating state in place. WPF tests retain names across three actual deposit/withdraw cycles and verify capital conservation.
+
+## Baseline and branch review
+
+Inspected PR11/report/guide/handoff/source/history and remote branches. Baselinec963a9f retained runtime1c374cb/run114979/0/0. Selectively reused relevant cargo-cancellation branch work0f1587e,4d1f64f,06765d0, safe fuel recheck and schema17/18 refresh receipts. Other branches/PRs remain unmerged; no unrelated donor UI/refactor. Continuation commits and detailed decisions remain in history/report.
+
+## Exact verification and retained evidence
+
+Latest full local command: `./scripts/Invoke-Verification.ps1 -Stage BuildTest -OutputDirectory .ci-output-alpha-complete-12`:1014/0/0, zero warnings/errors, sourcef7596a1 plus application changes committed7d2aa69. WPF project Release build also passed0 warnings/errors; never executed locally. Hosted run123 includes the additional repeated WPF control cycles.
+
+Hosted commands: `./scripts/Invoke-Verification.ps1 -Stage BuildTest -DotnetPath dotnet`; `pwsh -NoProfile -File ./scripts/Test-VerificationGuards.ps1`; entry point `-Stage Smoke`, then `-Stage Package`; exact CLI check in `.github/workflows/windows-ci.yml`.
+
+[Development15384567012](https://github.com/MoneyWithMatt/frontier-pilot/actions/runs/46429260472/artifacts/15384567012): ZIP29a1307d8991778bb4e097002d2e7444b8b440a7d333ccca289980d9eae17b33; executableaf3d80ce2dbce35af8d2fbd2b744aad229d763ca25d7c36f6b57a160a202685f; all11internal hashes matched. [Diagnostics15384446832](https://github.com/MoneyWithMatt/frontier-pilot/actions/runs/46429260472/artifacts/15384446832): ZIP5bfc7aa65d4b306c1c0af692d5c7f10fbc09d2295d5bb33a16389c2400aa8f39. Downloads not executed. Actual company/construction/passenger/market screenshots reviewed and selected PNGs stored in evidence/playable-alpha. Synthetic market deposit$100 differs from production$600.
+
+Durable final alpha.2 draft-retention receipt is added below. Earlier alpha.1 draft463401469 is superseded historical evidence, not the final playtest candidate. No public release publication. Inspect exact remote state before any retry/mutation; GitHub connector lacks release-asset tools, so ignored helper uses GitHub API and in-memory existing git credentials, never logs secrets.
+
+## Preserved failures
+
+- Run116:1012 regression/guards/LoadingWpfSmoke passed; new Single() fixture incorrectly assumed a one-source passenger board. Fixed source-specific selector; diagnostics15371111767.
+- Run117:1014 regression/guards/LoadingWpfSmoke passed; cancellation donor removed parent pending-plan lock. Restored busy/pending parent lock while preserving in-flight cancellation and separate stronger editing guards; assertion retained. Diagnostics15371392625.
+- Run118 superseded/cancelled. Run119 complete pass, then screenshots exposed blank selectors. Run120 complete pass onalpha.1, but runs121/122 reproduced intermittent visible-name failure. Timing-only diagnosis was insufficient; run122 pre-assert screenshot proves it. Fixed actual immutable list/item replacement with stable observable rows; strengthened repeated-capital UI checks pass run123. Diagnostics15383910347/15384885861 retained.
+- Earlier local failures: Safari tip expectations, imported fuel recovery/schema fixture, missing gateway supply, explicit pilot-responsibility airport policy changes, invalid zero-rate observation fixture. Logs retained in ignored outputs. No skip/weakening to get green CI.
+
+## Remaining work / exact next action
+
+Owner review/merge decision and exact-artifact/scenario authorization for local/live playtesting; follow manual checklist, retain failures and tune balance after extended play. No further fundamental implementation is silently deferred. H125/platform transport, visible passenger models, spawning/failure/maintenance authority, additional native station qualification and current scenery acceptance remain explicitly gated. Initial construction expansion uses a replacement quote; material/ground-order refunds and service retirement are limited, as documented.
+
+Before resuming: inspect status/current HEAD, PR11/checks, this runtime/draft receipt and later commits. Do not repeat acquisition/upload/publication/install actions blindly. Do not replace the retained candidate with a later documentation-only artifact without explicit evidence review. The handoff is not permission for local executables, simulator operations, merge or publication.
+
+## Final alpha.2 draft receipt
+
+Unpublished draft463419886: https://github.com/MoneyWithMatt/frontier-pilot/releases/tag/untagged-8366185d18b47ca6b8bd ; proposedv0.2.0-alpha.2-candidate; exact target7d2aa695ef1309b7abc1f34883ae5d4dae8eb6ae. Windows asset812827619 and diagnostics812827422 digests match the verified run123 archives; guide/checklist/checksum/notes retained. Previous draft463401469 explicitly marked Superseded, remains unpublished and its assets preserved. Inspect these IDs directly before any retry; do not replay uploads. No merge/public publication.

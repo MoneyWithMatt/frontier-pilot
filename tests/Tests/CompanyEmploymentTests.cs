@@ -39,13 +39,15 @@ public sealed class CompanyEmploymentTests : IDisposable
         Assert.All(diagnostics.Where(x=>x.Resolved is null),x=>Assert.False(x.Enabled));
     }
     [Theory][InlineData("Missionary")][InlineData("Industrial")][InlineData("Safari")][InlineData("Offshore")]
-    public void AcceptancePersistsAssignmentAndAccessWithoutCreatingOwnedAircraft(string category)
+    public void AcceptancePersistsAssignmentAndAccessWithCompanyOwnedAllocation(string category)
     {
         var store=new CareerStore(root);var vm=new CareerViewModel(store);vm.Continue();vm.PilotName="Test Pilot";vm.Continue();vm.SelectedRegion=vm.Regions[0];vm.Continue();
         vm.SelectedEmployer=Employer(category);vm.AcceptEmployment();var saved=new CareerStore(root).Load();
         Assert.True(saved.IsActive);Assert.Equal("namibia",saved.RegionId);Assert.Equal(Employer(category).Id,saved.Employment!.EmployerId);
         Assert.Equal(Employer(category).Fleet,saved.Employment.FleetAccess);Assert.False(Directory.Exists(Path.Combine(root,"tracking")));
-        Assert.False(Directory.Exists(Path.Combine(root,"economy")));Assert.Throws<IOException>(()=>store.AcceptEmployment(Employer("Industrial").Id));
+        Assert.False(Directory.Exists(Path.Combine(root,"economy")));
+        Assert.Equal(saved.PlayerId,store.AcceptEmployment(Employer(category).Id).PlayerId);
+        Assert.Throws<IOException>(()=>store.AcceptEmployment(CareerCatalogue.Employers.First(e=>e.Id!=saved.Employment.EmployerId).Id));
     }
     [Theory][InlineData("Missionary","FYOJ")][InlineData("Industrial","FYAR")][InlineData("Safari","FYNG")][InlineData("Offshore","FYWE")]
     public async Task SharedGeneratorUsesEmployerPoolCategoriesAndNormalReservation(string category,string destination)
@@ -81,7 +83,7 @@ public sealed class CompanyEmploymentTests : IDisposable
         var board=await service.LoadAsync();Assert.Equal(2,board.Offers.Count);await service.AcceptAsync(board.Offers[0].JobId);
         Assert.Null(Assert.Single((await service.LoadAsync()).ReservedJobs).CompanyAircraftTypeId);
     }
-    [Fact] public async Task RejectedDestinationBlocksNewAcceptanceButPreservesReservedCargo()
+    [Fact] public async Task PilotReportsRemainAdvisoryAndPreserveReservedCargo()
     {
         var employer=Employer("Industrial");var store=new MemoryEconomyStateStore();
         var first=new EmployedCargoJobsService(store,utcNow:()=>Now,employer:employer);var board=await first.LoadAsync();
@@ -89,15 +91,15 @@ public sealed class CompanyEmploymentTests : IDisposable
         var before=(await store.LoadAsync())!;
         var rejected=new EmployerDestinationCatalogue([new("FYAR","Rejected","FYAR",null,null,"Synthetic rejection fixture",Now,[])]);
         var next=new EmployedCargoJobsService(store,utcNow:()=>Now,employer:employer,destinations:rejected);
-        var after=await next.LoadAsync();Assert.DoesNotContain(after.Offers,x=>x.Destination.Contains("FYAR"));Assert.Single(after.ReservedJobs);
+        var after=await next.LoadAsync();Assert.Contains(after.Offers,x=>x.Destination.Contains("FYAR"));Assert.Single(after.ReservedJobs);
         Assert.Equal(before.Shipments,(await store.LoadAsync())!.Shipments);Assert.Equal(before.FinancialLedger,(await store.LoadAsync())!.FinancialLedger);
     }
-    [Fact] public void CuratedAircraftConstraintsAndExactAddonMappingsDoNotGuessAliases()
+    [Fact] public void AdvisoryAirportReportsDoNotOverrideFleetAndExactAddonMappings()
     {
         var catalogue=new EmployerDestinationCatalogue([Synthetic("FYNG",aircraft:["savage-cub"])]);
         var destination=catalogue.Diagnose("Safari").Single(x=>x.Identifier=="FYNG");
-        Assert.Equal("savage-cub",Assert.Single(CompanyAircraft.Choices(Employer("Safari"),destination,10)).Id);
-        Assert.Empty(CompanyAircraft.Choices(Employer("Safari"),destination,20));
+        Assert.Equal(Employer("Safari").Fleet.Order(),CompanyAircraft.Choices(Employer("Safari"),destination,10).Select(t=>t.Id).Order());
+        Assert.Equal(CompanyAircraft.Choices(Employer("Safari"),destination,10),CompanyAircraft.Choices(Employer("Safari"),destination,20));
         Assert.Null(CompanyAircraft.Resolve(new("Addon Caravan","C208"),[]));
         AircraftTypeBinding[] mappings=[new("Addon Caravan","C208","c208")];
         Assert.Equal("c208",CompanyAircraft.Resolve(new("Addon Caravan","C208"),mappings));
@@ -114,7 +116,8 @@ public sealed class CompanyEmploymentTests : IDisposable
     {
         var store=new DestinationReviewStore(root);store.Save(Synthetic("FYNG"));
         store.Save(Synthetic("FYNG") with {Status="Rejected",Evidence="Synthetic later rejection",RecordedUtc=Now.AddDays(1)});
-        var catalogue=store.Load();Assert.False(catalogue.Diagnose("Safari").Single(x=>x.Identifier=="FYNG").Enabled);
+        var catalogue=store.Load();Assert.True(catalogue.Diagnose("Safari").Single(x=>x.Identifier=="FYNG").Enabled);
+        Assert.Contains("pilot report",catalogue.Diagnose("Safari").Single(x=>x.Identifier=="FYNG").Reason);
         Assert.Equal("Synthetic automated fixture; not live MSFS evidence",catalogue.Find("namibia.ongava-lodge")!.VerificationEvidence!.Notes);
         var career=new CareerStore(root);career.RequestReset(true);career.Load();Assert.Single(store.Load().Reviews);
     }
@@ -123,7 +126,8 @@ public sealed class CompanyEmploymentTests : IDisposable
         var catalogue=new EmployerDestinationCatalogue([Synthetic("FYNG") with {Status="Needs investigation"}]);
         Assert.Null(catalogue.Find("namibia.ongava-lodge"));
         var rejectedBase=new EmployerDestinationCatalogue([new("FYWE","Rejected","",null,null,"Synthetic rejected base",Now,[])]);
-        Assert.Empty(rejectedBase.Diagnose("Industrial").Where(x=>x.Enabled));
+        Assert.NotEmpty(rejectedBase.Diagnose("Industrial").Where(x=>x.Enabled));
+        Assert.NotNull(rejectedBase.Base(Employer("Industrial")));
     }
     [Fact] public void TimeEnvelopeIsABiasNotAHardExclusion()
     {
@@ -149,13 +153,13 @@ public sealed class CompanyEmploymentTests : IDisposable
         var completed=(await store.LoadAsync())!;Assert.Single(completed.FinancialLedger);Assert.Equal(ShipmentState.Delivered,Assert.Single(completed.Shipments).State);
         Assert.Equal(.11m,completed.Players.Single().CachedBalance); Assert.Equal(FinancialTransactionKind.PilotWage,completed.FinancialLedger.Single().Kind);
     }
-    [Fact] public async Task DispatchRefusesDifferentTypesAndOverBudgetGroupedLoads()
+    [Fact] public async Task DispatchRefusesDifferentTypesButDoesNotEnforcePrototypeMassBudget()
     {
         var service=new EmployedCargoJobsService(new MemoryEconomyStateStore(),utcNow:()=>Now,employer:Employer("Industrial"));
         var job=(await service.LoadAsync()).Offers.First(x=>x.CargoMassKilograms==80) with {CompanyAircraftTypeId="baron-g58"};
         AircraftTypeBinding[] bindings=[new("Synthetic Baron","BE58","baron-g58")];var identity=new FlightAircraftIdentity("Synthetic Baron","BE58");
         Assert.Null(CompanyAircraft.CheckDispatch(identity,[job],bindings));
-        Assert.NotNull(CompanyAircraft.CheckDispatch(identity,[job,job],bindings));
+        Assert.Null(CompanyAircraft.CheckDispatch(identity,[job,job],bindings));
         Assert.NotNull(CompanyAircraft.CheckDispatch(identity,[job with {CompanyAircraftTypeId="c208"}],bindings));
         Assert.NotNull(CompanyAircraft.CheckDispatch(identity,[job],[]));
     }

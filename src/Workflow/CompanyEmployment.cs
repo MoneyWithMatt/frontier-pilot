@@ -3,7 +3,9 @@ using FrontierAirportBuilder.Core;
 namespace FrontierAirportBuilder.Workflow;
 
 public sealed record CompanyAircraftType(string Id,string Name,decimal PrototypeDispatchKilograms,bool Enabled=true)
-{ public override string ToString()=>Name+(Enabled?$" (dispatch fixture ≤{PrototypeDispatchKilograms:0} kg)":" (Coming Soon)"); }
+{
+    public override string ToString()=>Name+(Enabled?"":" (Coming Soon)");
+}
 public sealed record AircraftTypeBinding(string Title,string Model,string AircraftTypeId);
 public static class CompanyAircraft
 {
@@ -17,16 +19,13 @@ public static class CompanyAircraft
         return bindings.SingleOrDefault(x=>x.Title==identity.Title&&x.Model==identity.Type)?.AircraftTypeId;
     }
     public static IReadOnlyList<CompanyAircraftType> Choices(CareerEmployer employer,DestinationDiagnostic destination,decimal kilograms)=>
-        Types.Where(x=>x.Enabled&&employer.Fleet.Contains(x.Id)&&x.PrototypeDispatchKilograms>=kilograms&&
-            (destination.CompatibleAircraft.Length==0||destination.CompatibleAircraft.Contains(x.Id))).ToArray();
+        Types.Where(x=>x.Enabled&&employer.Fleet.Contains(x.Id)).ToArray();
     public static string? CheckDispatch(FlightAircraftIdentity identity,IReadOnlyList<CargoJobDisplay> jobs,IEnumerable<AircraftTypeBinding> bindings)
     {
         var required=jobs.Where(x=>x.CompanyAircraftTypeId is not null).Select(x=>x.CompanyAircraftTypeId).Distinct().ToArray();
         if(required.Length==0)return null;
         var actual=Resolve(identity,bindings);
         if(required.Length!=1||required[0]!=actual)return "Company dispatch requires "+string.Join(", ",required)+". In Career / Settings, confirm the exact live aircraft's supported type. Mixed aircraft assignments cannot share a load.";
-        if(jobs.Sum(x=>x.CargoMassKilograms-x.DeliveredCargoKilograms)>Types.Single(x=>x.Id==actual).PrototypeDispatchKilograms)
-            return "The selected shipments exceed this company's prototype dispatch budget. Select fewer jobs for this flight; actual aircraft performance still requires pilot assessment.";
         return null;
     }
 }
@@ -49,7 +48,7 @@ public static class CompanyEmployment
         if(world.Players.Single(x=>x.Id==EmployedCargoPrototype.PlayerId).EmployerBusinessId!=employer.Id)
             throw new IOException("Career employer differs from the saved economy. Both files were preserved.");
         var origin=destinations.Base(employer);
-        var businesses=world.Businesses.Select(x=>x.Id==employer.Id?x with {PilotHourlyRate=employer.HourlyWage}:x).ToArray();
+        var businesses=world.Businesses.Select(x=>x.Id==employer.Id?x with {PilotHourlyRate=employer.HourlyWage,PilotTipRate=employer.Category=="Safari"?new EnterprisePolicy().SafariTipPercent:0}:x).ToArray();
         var locations=world.Locations.ToList();var resources=world.Resources.ToList();var needs=world.Needs.ToList();
         var definitions=world.RecurringDemand.ToList();
         var eligible=destinations.Diagnose(employer.Category).Where(x=>x.Enabled).ToArray();
@@ -80,7 +79,7 @@ public static class CompanyEmployment
                 if(index<0)definitions.Add(definition);else definitions[index]=definition;
             }
         }
-        for(var i=0;i<definitions.Count;i++)definitions[i]=definitions[i] with {IsEnabled=desired.Contains(definitions[i].Id)};
+        for(var i=0;i<definitions.Count;i++)if(!definitions[i].Id.StartsWith("freelance-",StringComparison.Ordinal))definitions[i]=definitions[i] with {IsEnabled=desired.Contains(definitions[i].Id)};
         if(businesses.SequenceEqual(world.Businesses)&&locations.SequenceEqual(world.Locations)&&resources.SequenceEqual(world.Resources)&&needs.SequenceEqual(world.Needs)&&definitions.SequenceEqual(world.RecurringDemand))return new(world,false);
         var updated=world with {Businesses=businesses,Locations=locations,Resources=resources,Needs=needs,RecurringDemand=definitions};
         // Existing jobs, accepted shipments, inventory and financial history are untouched.

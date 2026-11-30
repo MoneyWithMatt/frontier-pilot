@@ -84,12 +84,13 @@ public sealed class SimulatorAirportLookupTests : IDisposable
         Assert.False(catalogue.Diagnose("Safari").Single(x=>x.Identifier=="FYNG").Enabled);
         catalogue.ApplySimulatorCache(store.Save(Scan()));Assert.NotNull(catalogue.Find(first.StableId));Assert.Empty(catalogue.Diagnose().Where(x=>x.Enabled));
     }
-    [Fact] public void ReviewsOverrideAutomaticResolutionAndResetPreservesCache()
+    [Fact] public void PilotReportsRemainAdvisoryAndResetPreservesCache()
     {
         new SimulatorAirportStore(root).Save(All());var reviews=new DestinationReviewStore(root);
         reviews.Save(new("FYNG","Needs scenery","FYNG",null,null,"Synthetic review",Now,[]));
         new CareerStore(root).RequestReset(true);new CareerStore(root).Load();
-        Assert.False(reviews.Load().Diagnose("Safari").Single(x=>x.Identifier=="FYNG").Enabled);
+        Assert.True(reviews.Load().Diagnose("Safari").Single(x=>x.Identifier=="FYNG").Enabled);
+        Assert.Contains("Needs scenery",reviews.Load().Diagnose("Safari").Single(x=>x.Identifier=="FYNG").Reason);
         Assert.NotNull(new SimulatorAirportStore(root).Load());
     }
     [Fact] public void CorruptAndFutureCacheIsPreservedInsteadOfOverwritten()
