@@ -107,7 +107,7 @@ public static class ProspectingCampKernel
             throw new InvalidOperationException("Live avatar presence is no longer fresh.");
         var player = world.Players.Single(x => x.Id == EmployedCargoPrototype.PlayerId);
         var archetype = OperationArchetypeCatalogue.ProspectingCamp;
-        if (EconomyLedger.Balance(world, player.Id, player.CurrencyCode) < archetype.FoundingCost)
+        if (PlayerLogisticsKernel.AvailableFunds(world, player.Id, player.CurrencyCode) < archetype.FoundingCost)
             throw new InvalidOperationException($"Founding requires {DollarDisplay.Format(archetype.FoundingCost)} from the authoritative ledger balance.");
 
         var stem = candidate.AirportDefinitionId;

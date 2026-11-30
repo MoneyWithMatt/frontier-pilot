@@ -10,7 +10,7 @@ public enum EconomicLocationStatus { PrototypeOnly, ResearchCandidate, MsfsVerif
 public enum TransportRequirementState { Open, Reserved, Fulfilled, Cancelled }
 public enum EconomyJobState { Offered, Accepted, RoadInTransit, Completed, Cancelled, Forfeited, Expired }
 public enum ShipmentState { Available, Reserved, InTransit, Delivered, Consumed, Sold, Cancelled, Loaded, Forfeited }
-public enum FinancialTransactionKind { JobPayment, SiteFounding, LogisticsCargoPurchase, LogisticsSaleRevenue, RoadTransportCost, PilotWage, AircraftMaintenance, CargoLegWage, OffshoreMissionWage }
+public enum FinancialTransactionKind { JobPayment, SiteFounding, LogisticsCargoPurchase, LogisticsSaleRevenue, RoadTransportCost, PilotWage, AircraftMaintenance, CargoLegWage, OffshoreMissionWage, AircraftPurchase, AircraftRentalDeposit, AircraftRentalCharge, AircraftRentalRefund }
 public enum InventoryTransactionKind { LegacyOpeningBalance, SystemGatewaySupply, ShipmentReserved, DeliveryReceived, OperationInitialStock, OperationConsumption, OperationProduction, ShipmentReservationReleased, PartialDeliveryReceived, PersistentGatewayOpeningStock, PersistentTransferOut, PersistentTransferIn, PlayerContractReserved, PlayerContractReleased, PlayerContractDelivered }
 public enum ShipmentCargoTransferKind { LoadedToAircraft, UnloadedAtOrigin, UnloadedAtDestination, UnloadedAndForfeited }
 
@@ -32,6 +32,7 @@ public sealed record TransportRequirement(string Id, string NeedId, string Origi
 public sealed record EconomyJob(string Id, string RequirementId, string EmployerBusinessId, string PlayerId,
     string ShipmentId, EconomyJobState State, DateTimeOffset? AcceptedUtc = null, DateTimeOffset? CompletedUtc = null)
 {
+    public Guid? IndependentAirframeId { get; init; }
     public string? CompanyAircraftTypeId { get; init; }
     public PilotWage? CompletedWage {get;init;}
     public string? CompletedCargoLegId { get; init; }
@@ -98,6 +99,8 @@ public sealed record EconomyWorld(string Id, int Revision, IReadOnlyList<Economi
     IReadOnlyList<EconomyJob> Jobs, IReadOnlyList<Shipment> Shipments,
     IReadOnlyList<FinancialTransaction> FinancialLedger)
 {
+    public IReadOnlyList<AircraftMarketListing> AircraftListings { get; init; } = [];
+    public IReadOnlyList<IndependentAircraft> IndependentAircraft { get; init; } = [];
     public IReadOnlyList<PassengerTransfer> PassengerTransfers { get; init; } = [];
     public IReadOnlyList<OffshoreMission> OffshoreMissions { get; init; } = [];
     public IReadOnlyList<CargoAirframeManifest> CargoAirframes { get; init; } = [];
@@ -303,6 +306,7 @@ public sealed record EconomyWorld(string Id, int Revision, IReadOnlyList<Economi
         PassengerTransferKernel.Validate(this);
         CargoJourneyKernel.Validate(this);
         OffshoreMissionKernel.Validate(this);
+        AircraftMarketKernel.Validate(this);
         foreach (var x in FinancialLedger)
         {
             if(x.Kind is not (FinancialTransactionKind.PilotWage or FinancialTransactionKind.CargoLegWage or FinancialTransactionKind.OffshoreMissionWage) && x.Wage is not null)throw new InvalidDataException("Only wage entries may contain wage audit details.");
@@ -330,6 +334,10 @@ public sealed record EconomyWorld(string Id, int Revision, IReadOnlyList<Economi
                     x.OccurredUtc!=paidJob.CompletedUtc ||
                     FinancialLedger.Count(t=>t.Kind==FinancialTransactionKind.PilotWage&&t.Wage?.FlightId==x.Wage.FlightId)!=1))
                     throw new InvalidDataException("Pilot wage audit or payment is inconsistent.");
+            }
+            else if (x.Kind is FinancialTransactionKind.AircraftPurchase or FinancialTransactionKind.AircraftRentalDeposit or FinancialTransactionKind.AircraftRentalCharge or FinancialTransactionKind.AircraftRentalRefund)
+            {
+                AircraftMarketKernel.ValidateTransaction(this,x);
             }
             else if (x.Kind == FinancialTransactionKind.AircraftMaintenance)
             {

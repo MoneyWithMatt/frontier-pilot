@@ -10,6 +10,7 @@ public sealed record FleetAircraftRow(PhysicalAirframe Aircraft)
     public string Type=>Aircraft.AllocatedTypeName??Aircraft.Identity.SimulatorModel;
     public string Status=>CompanyAircraft.Types.SingleOrDefault(t=>t.Id==Aircraft.CompanyTypeId)?.Enabled==false ? "Coming Soon · mission capability disabled" : Aircraft.Availability;
     public string Location=>Aircraft.LocationLabel;
+    public string Ownership=>Aircraft.OwnershipLabel;
 }
 public sealed class AircraftFleetViewModel : INotifyPropertyChanged
 {
@@ -41,8 +42,39 @@ public sealed class AircraftFleetViewModel : INotifyPropertyChanged
     private CareerEmployer? employer;
     private Guid? playerId;
     private IReadOnlyList<string> allocationProblems=[];
-    private bool Authorized(PhysicalAirframe a)=>employer is null ? a.OwnerEntityId is null :
-        a.OwnerEntityId==employer.Id&&a.AssignedPlayerId==playerId&&employer.Fleet.Contains(a.CompanyTypeId!);
+    private EconomyWorld? independentWorld;
+    private bool Authorized(PhysicalAirframe a)=>independentWorld?.IndependentAircraft.Any(x=>x.AirframeId==a.Id&&x.ReturnedUtc is null)==true || (employer is null ? a.OwnerEntityId is null :
+        a.OwnerEntityId==employer.Id&&a.AssignedPlayerId==playerId&&employer.Fleet.Contains(a.CompanyTypeId!));
+    public PhysicalAirframe? FindAirframe(Guid id) {lock(gate)return fleet.Aircraft.SingleOrDefault(a=>a.Id==id);}
+    public bool IsSelectedAirborne {get {lock(gate)return world is not null&&!world.Aircraft.IsOnGround;}}
+    public void ReconcileIndependentAircraft(EconomyWorld state)
+    {
+        lock(gate)
+        {
+            state.EnsureValid(); independentWorld=state;
+            if(blocked||closed)return;
+            var changed=false;
+            foreach(var access in state.IndependentAircraft)
+            {
+                var l=state.AircraftListings.Single(x=>x.Id==access.ListingId);
+                var existing=fleet.Aircraft.SingleOrDefault(a=>a.Id==access.AirframeId);
+                if(existing is not null)
+                {
+                    if(existing.OwnerEntityId!=(access.Rental?AircraftMarketKernel.Dealer:access.PlayerId)||existing.CompanyTypeId!=l.TypeId)
+                        throw new IOException("Market GUID conflicts with an existing fleet record. Both stores preserved.");
+                    continue;
+                }
+                var registration="FP-"+access.AirframeId.ToString("N").ToUpperInvariant();
+                var identity=AircraftConditionRecord.Create(registration,l.Model,l.TypeId,"Unbound market aircraft") with {AirframeId=access.AirframeId};
+                var a=new PhysicalAirframe(identity,registration,access.PlayerId,l.TypeId,[],[],[],[],
+                    [new(Guid.NewGuid(),access.AcquiredUtc,"Market acquisition",access.Rental?"Rental access; dealer retains ownership.":"Purchased using authoritative economy receipt.")])
+                    {OwnerEntityId=access.Rental?AircraftMarketKernel.Dealer:access.PlayerId,AssignedPlayerId=playerId,AllocatedTypeName=l.Model};
+                fleet=fleet with {SchemaVersion=2,Aircraft=fleet.Aircraft.Append(a).ToArray()};changed=true;
+            }
+            if(changed){dirty=true;Save();}
+        }
+        Notify();
+    }
     public bool CanEnrolPersonal => employer is null;
     public string AllocationStatus => employer is null ? "Legacy fleet; ownership is not inferred." :
         $"{employer.Name} owns this allocation; assigned to your persistent player profile. No purchase or registration required.\n"+string.Join("\n",allocationProblems);
@@ -435,6 +467,15 @@ public sealed class AircraftFleetViewModel : INotifyPropertyChanged
         {
             var a=Selected;
             if(blocked)return "Fleet is blocked: "+status+" Existing saves are preserved; review Aircraft / Fleet before loading.";
+            if(independentWorld is {} economy && assignments.Count>0)
+            {
+                var independent=assignments.Where(j=>economy.Jobs.SingleOrDefault(x=>x.Id==j.Id)?.IndependentAirframeId is not null).ToArray();
+                if(independent.Any(j=>economy.Jobs.Single(x=>x.Id==j.Id).IndependentAirframeId!=a?.Id) || independent.Length>0 && (a is null||!economy.IndependentAircraft.Any(x=>x.AirframeId==a.Id&&x.ReturnedUtc is null)))
+                    return "This freelance commitment requires its independently authorized aircraft.";
+                if(independent.Length>0&&independent.Length!=assignments.Count)return "Employment and freelance cargo cannot share a paid flight.";
+                if(a is not null&&economy.IndependentAircraft.Any(x=>x.AirframeId==a.Id)&&assignments.Any(j=>economy.Jobs.Any(x=>x.Id==j.Id&&economy.Businesses.Single(b=>b.Id==x.EmployerBusinessId).PilotHourlyRate is not null)))
+                    return "Use the assigned employer aircraft for salaried work; independent aircraft are for freelance contracts.";
+            }
             if(world is null)return "Waiting for a complete live aircraft observation in Aircraft / Fleet. Loading has not started.";
             if(bindingConfirmationRequired)return "Confirm the loaded livery against the selected airframe in Aircraft / Fleet before loading; the simulator aircraft object changed.";
             if(a?.CompanyTypeId is {} type && a.OwnerEntityId is not null && (!Authorized(a) || world is null || !CompanyAircraft.Types.Any(t=>t.Id==type&&t.Enabled) || ResolveCompanyType?.Invoke(world.Aircraft)!=type))return "Selected company airframe is unauthorised, disabled or does not match the confirmed live type.";

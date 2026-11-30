@@ -125,7 +125,7 @@ public sealed class PilotWageTests
         }
         finally{Directory.Delete(root,true);}
     }
-    private sealed class Harness
+    internal sealed class Harness
     {
         public MemoryEconomyStateStore Economy=new();public MemoryFlightAttemptStore Attempts=new();
         public required CareerEmployer Employer;public required EmployerDestinationCatalogue Catalogue;

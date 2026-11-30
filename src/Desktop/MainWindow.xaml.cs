@@ -81,6 +81,7 @@ public partial class MainWindow : Window
             if(!careerReady)return;
             await Task.WhenAll(model.RefreshAirportsAsync(),model.Tracking.InitializeAsync());
             await model.Jobs.InitializeAsync();
+            await model.Progression.RefreshAsync();
             await model.Passengers.RefreshAsync(); await model.Offshore.RefreshAsync();
             await model.AircraftLoading.InitializeAsync();
             await model.Operations.RefreshAsync();
@@ -93,7 +94,7 @@ public partial class MainWindow : Window
         WorldClock.Text = DateTimeOffset.Now.ToString("dd MMM yyyy · HH:mm · 'Local time'");
         if (refreshingWorld || model.IsBusy || model.Jobs.IsBusy || model.Passengers.IsBusy || model.Operations.IsBusy) return;
         refreshingWorld = true;
-        try { await model.Jobs.RefreshLiveAsync(); await model.Passengers.RefreshAsync(); await model.Offshore.RefreshAsync(); await model.Operations.RefreshAsync(); await model.Fleet.AdvanceMaintenanceAsync(DateTimeOffset.UtcNow); }
+        try { await model.Jobs.RefreshLiveAsync(); await model.Progression.RefreshAsync(); await model.Passengers.RefreshAsync(); await model.Offshore.RefreshAsync(); await model.Operations.RefreshAsync(); await model.Fleet.AdvanceMaintenanceAsync(DateTimeOffset.UtcNow); }
         finally { refreshingWorld = false; }
     }
     private void OpenDependencySetup(object sender,RoutedEventArgs e)
@@ -307,6 +308,7 @@ public partial class MainWindow : Window
         closingRecording=true;
         await model.OffshoreDiagnostic.ShutdownAsync(); await model.Offshore.ShutdownAsync(); await model.ConditionRecording.ShutdownAsync();
             await model.Fleet.ShutdownAsync();
+        if(!resettingCareer)await model.Progression.RefreshAsync();
         model.Tracking.Dispose();TrackingMap.Dispose();
         closeReady=true;
         // Defer even when shutdown completed synchronously: Close cannot re-enter Closing.

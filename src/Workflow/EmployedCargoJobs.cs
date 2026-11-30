@@ -43,6 +43,7 @@ public sealed class EmployedCargoJobsService : IEmployedCargoJobs
     public CareerEmployer? Employer {get;}
     private readonly EmployerDestinationCatalogue? destinations;
     public string? SelectedAircraftTypeId {get;set;}
+    public Func<Guid?>? IndependentAircraftSelector {get;set;}
     public IReadOnlyList<CompanyAircraftType> AircraftChoices(CargoJobDisplay? job)
     {
         if(Employer is null||job is null||job.Employer!=Employer.Name)return [];
@@ -96,6 +97,12 @@ public sealed class EmployedCargoJobsService : IEmployedCargoJobs
         var current = RequirePrototype(await economy.LoadAsync(cancellationToken).ConfigureAwait(false) ??
             throw new IOException("Economy state has not been initialized."));
         var selectedType=SelectedAircraftTypeId;
+        var selectedJob=current.Jobs.Single(x=>x.Id==jobId);
+        if(current.AircraftListings.Count>0&&current.Businesses.Single(x=>x.Id==selectedJob.EmployerBusinessId).PilotHourlyRate is null)
+        {
+            await store.ApplyAsync(w=>FreelanceJobsService.Accept(w,jobId,IndependentAircraftSelector?.Invoke(),utcNow()),cancellationToken).ConfigureAwait(false);
+            return Present((await store.LoadAsync(cancellationToken).ConfigureAwait(false))!);
+        }
         if(Employer is null) _ = await economy.AcceptJobAsync(jobId, utcNow(), cancellationToken).ConfigureAwait(false);
         else await store.ApplyAsync(w=>
         {
@@ -121,7 +128,7 @@ public sealed class EmployedCargoJobsService : IEmployedCargoJobs
         return world;
     }
 
-    private EmployedCargoJobsSnapshot Present(EconomyWorld world)
+    public EmployedCargoJobsSnapshot Present(EconomyWorld world, bool freelance=false)
     {
         CargoJobDisplay Display(EconomyJob job)
         {
@@ -145,7 +152,9 @@ public sealed class EmployedCargoJobsService : IEmployedCargoJobs
 
         var operationNeedIds = world.Operations.SelectMany(x => new[] { ProspectingCampKernel.InboundNeed(x.Id), ProspectingCampKernel.OutboundNeed(x.Id) }).ToHashSet(StringComparer.Ordinal);
         var offers = world.Jobs.Where(x => x.State == EconomyJobState.Offered)
+            .Where(x=>freelance ? world.Businesses.Single(b=>b.Id==x.EmployerBusinessId).PilotHourlyRate is null : x.EmployerBusinessId!=CareerFreelanceDemandProvider.Broker)
             .Where(x => { var requirement = world.Requirements.Single(r => r.Id == x.RequirementId);
+                if(freelance&&x.EmployerBusinessId==CareerFreelanceDemandProvider.Broker)return world.RecurringDemand.Any(d=>d.NeedId==requirement.NeedId&&d.IsEnabled);
                 if (world.LogisticsContracts.Any(c => c.JobId == x.Id && c.State == OperationLogisticsContractState.Published)) return true;
                 if (operationNeedIds.Contains(requirement.NeedId)) return true;
                 if(Employer is not null)return x.EmployerBusinessId==Employer.Id&&world.RecurringDemand.Any(d=>d.NeedId==requirement.NeedId&&d.IsEnabled)&&destinations!.Diagnose(Employer.Category).Any(d=>d.Enabled&&d.Resolved?.StableId==requirement.DestinationLocationId);

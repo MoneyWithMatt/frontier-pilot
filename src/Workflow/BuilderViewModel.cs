@@ -23,6 +23,7 @@ public sealed class ActionCommand(Action execute, Func<bool>? canExecute = null)
 public sealed partial class BuilderViewModel : INotifyPropertyChanged
 {
     public AircraftFleetViewModel Fleet { get; }
+    public AlphaProgressionViewModel Progression { get; }
     private readonly IBuilderServices services;
     private CancellationTokenSource? cancellation;
     private bool busy, checkedReady, siteConfirmed, hasRunway, isPlacingRunway;
@@ -116,6 +117,12 @@ public sealed partial class BuilderViewModel : INotifyPropertyChanged
         IFlightAttemptStore attemptStore = services.IsDryRun ? new MemoryFlightAttemptStore() : new LocalFlightAttemptStore(Path.Combine(careerRoot,"economy","flight-attempts.json"));
         flightAttemptTracker ??= new FlightAttemptTracker(economyStore, attemptStore) {AdditionalLocationResolver=employerDestinations is null?null:employerDestinations.Find};
         Jobs = new(employedCargoJobs, flightAttemptTracker);
+        var sharedPresentation=employedCargoJobs as EmployedCargoJobsService ?? new EmployedCargoJobsService(economyStore,employer:employer,destinations:employerDestinations);
+        sharedPresentation.IndependentAircraftSelector=()=>Fleet.Selected?.Id;
+        var aircraftMarket=new AircraftMarketService(economyStore,Fleet,()=>careerStore?.Load().AircraftBindings??[]);
+        var freelance=new FreelanceJobsService(economyStore,sharedPresentation,()=>Fleet.Selected?.Id,[new CareerFreelanceDemandProvider(employerDestinations??new())]);
+        Progression=new(aircraftMarket,freelance,Fleet,()=>Jobs.InitializeAsync());
+        Fleet.FleetChanged+=()=>Progression.RefreshSelection();
         Fleet.MissionEligibilityProvider=()=>Jobs.SelectedOffer is {} job ? $"Selected job {job.JobId}: eligible types {string.Join(", ",Jobs.CompanyAircraftChoices.Select(t=>t.Name))}. Aircraft allocation does not enable unfinished mission capabilities." : "Select an offer in Jobs to inspect eligible company types. Passenger transfers retain their own endpoint/configuration gates.";
         Jobs.PropertyChanged+=(_,e)=>{if(e.PropertyName is nameof(Jobs.SelectedOffer) or nameof(Jobs.CompanyAircraftChoices))Fleet.RefreshMissionEligibility();};
         IAircraftLoadingStore loadingStore = services.IsDryRun ? new MemoryAircraftLoadingStore() : new LocalAircraftLoadingStore(Path.Combine(careerRoot,"economy","aircraft-loading.json"));

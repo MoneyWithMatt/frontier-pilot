@@ -81,7 +81,7 @@ public static class CompanyEmployment
                 if(index<0)definitions.Add(definition);else definitions[index]=definition;
             }
         }
-        for(var i=0;i<definitions.Count;i++)definitions[i]=definitions[i] with {IsEnabled=desired.Contains(definitions[i].Id)};
+        for(var i=0;i<definitions.Count;i++)if(!definitions[i].Id.StartsWith("freelance-",StringComparison.Ordinal))definitions[i]=definitions[i] with {IsEnabled=desired.Contains(definitions[i].Id)};
         if(businesses.SequenceEqual(world.Businesses)&&locations.SequenceEqual(world.Locations)&&resources.SequenceEqual(world.Resources)&&needs.SequenceEqual(world.Needs)&&definitions.SequenceEqual(world.RecurringDemand))return new(world,false);
         var updated=world with {Businesses=businesses,Locations=locations,Resources=resources,Needs=needs,RecurringDemand=definitions};
         // Existing jobs, accepted shipments, inventory and financial history are untouched.

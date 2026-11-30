@@ -99,6 +99,7 @@ public sealed class CargoJourneyService(IEconomyStateStore store, IAircraftLoadi
                 }
             }
             var pickups = changes.Where(x => x.After > x.Before).Select(x => x.JobId).ToArray();
+            AircraftMarketKernel.RequireDispatch(w,id,(m?.Cargo.Select(c=>c.JobId)??[]).Concat(pickups).Distinct());
             var dispatch = DispatchGuard?.Invoke(live.Aircraft, pickups);
             if (dispatch is not null) throw new InvalidOperationException(dispatch);
             var baselines = live.PayloadStations.ToDictionary(s => s.Index, s => s.CurrentWeightKilograms - (m?.Stations.SingleOrDefault(p => p.StationIndex == s.Index)?.FrontierCargoKilograms ?? 0));
@@ -267,6 +268,7 @@ public sealed class CargoJourneyService(IEconomyStateStore store, IAircraftLoadi
         {
             World = await store.LoadAsync(token).ConfigureAwait(false) ?? throw new InvalidOperationException("No economy."); NoPassengers(World);
             var m = Manifest ?? throw new InvalidOperationException("Load cargo in the recorded airframe first.");
+            AircraftMarketKernel.RequireDispatch(World,m.AirframeId,m.Cargo.Select(c=>c.JobId));
             Live = (await simulator.ReadAsync(sdkRoot(), token).ConfigureAwait(false)).EnsureValid(); Ground(Live, m); Claims(m, Live);
             var here = location(World, Live.Position) ?? throw new InvalidOperationException("Stop at a known location.");
             if (!destination.CanGenerate || destination.Id == here.Id || !World.Locations.Any(x => x.Id == destination.Id) || m.Pending is not null || m.Cargo.Length == 0 || m.Legs.Any(x => x.SettledUtc is null))

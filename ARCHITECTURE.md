@@ -34,6 +34,8 @@ Dependencies: Desktop -> Workflow -> MsfsSdk -> Core; CLI references the three l
 
 ## Storage authority
 
+Playable-alpha progression candidate: economy schema 15 adds persistent aircraft listings, purchase/rental agreements, billing/refund receipts and per-job independent airframe assignments. `AircraftMarketKernel` commits money/access together; `AircraftMarketService` projects new GUIDs into the existing fleet without adopting legacy records. `FreelanceJobsService`/`IFreelanceDemandProvider` reuse recurring demand, cargo reservations and existing flight proof. See [acceptance boundaries](docs/playable-alpha-acceptance.md) and [player guide](docs/playable-alpha-player-guide.md). Generic airline/company establishment and financially costed runway construction remain outstanding.
+
 Normal career data is under `%LOCALAPPDATA%/FrontierAirportBuilder/desktop`. Never point tests at it.
 
 | Store | Current authority |

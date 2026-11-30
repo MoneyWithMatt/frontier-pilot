@@ -129,6 +129,7 @@ internal static partial class Program
                 Check(employedModel.Jobs.ReservedJobs.Count==1&&employedModel.Jobs.ReservedJobs[0].CompanyAircraftTypeId=="c208","Aircraft selector and bound accept command reserve company dispatch: "+employedModel.Jobs.Error);
                 employedWindow.Close();
                 await CheckPassengerTransfers(folder);
+                await CheckPlayableAlpha(folder);
                 await CheckCargoJourney(folder);
                 await CheckOffshoreMissions(folder);
                 result=0;

@@ -141,6 +141,8 @@ public sealed partial class FlightAttemptTracker : IFlightAttemptTracker
             var jobs = distinct.Select(id => world.Jobs.SingleOrDefault(x => x.Id == id) ?? throw new InvalidOperationException("Selected job does not exist.")).ToArray();
             if (jobs.Any(x => CargoJourneyKernel.Manages(world, x.Id))) throw new InvalidOperationException("This cargo uses Cargo dispatch / manifest; its flight legs cannot be prepared by the legacy loader.");
             if (jobs.Any(x => x.State != EconomyJobState.Accepted)) throw new InvalidOperationException("Selected jobs must be accepted and reserved.");
+            if(jobs.Any(j=>j.IndependentAirframeId is not null)&&jobs.Any(j=>world.Businesses.Single(b=>b.Id==j.EmployerBusinessId).PilotHourlyRate is not null))
+                throw new InvalidOperationException("Salaried employment and freelance contracts cannot share a flight.");
             var routes = jobs.Select(x => world.Requirements.Single(r => r.Id == x.RequirementId)).Select(x => (x.OriginLocationId, x.DestinationLocationId)).Distinct().ToArray();
             if (routes.Length != 1) throw new InvalidOperationException("Jobs prepared together must have the same origin and destination.");
             var stored = await store.LoadAsync(cancellationToken).ConfigureAwait(false);
@@ -952,7 +954,8 @@ public sealed partial class FlightAttemptTracker : IFlightAttemptTracker
     {
         if (attempt is null) return [];
         var all = await store.LoadAsync(cancellationToken).ConfigureAwait(false);
-        return all.Where(x => x.LoadedUtc == attempt.LoadedUtc && x.OriginLocationId == attempt.OriginLocationId &&
+        return all.Where(x => (x.Id==attempt.Id || x.State!=FlightAttemptState.Delivered && world!.Jobs.Single(j=>j.Id==x.JobId).State==EconomyJobState.Accepted) &&
+            x.LoadedUtc == attempt.LoadedUtc && x.OriginLocationId == attempt.OriginLocationId &&
             x.DestinationLocationId == attempt.DestinationLocationId && x.Aircraft == attempt.Aircraft).OrderBy(x => x.JobId, StringComparer.Ordinal).ToArray();
     }
     private async Task SaveBatchProgressAsync(FlightAttempt primary, CancellationToken cancellationToken)

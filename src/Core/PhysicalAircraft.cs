@@ -45,6 +45,8 @@ public sealed record PhysicalAirframe(AircraftConditionRecord Identity, string R
     public Guid? OpenSession { get; init; }
     public double ObservedAirborneSeconds { get; init; }
     public long ObservedLandingCycles { get; init; }
+    public string OwnershipLabel => OwnerEntityId==AircraftMarketKernel.Dealer ? "Dealer-owned rental; independent operational access only" :
+        OwnerEntityId==EmployedCargoPrototype.PlayerId ? "Personally owned aircraft" : OwnerEntityId is null ? "Legacy ownership/assignment unconfirmed" : "Employer-owned aircraft; employment access only";
     public ConditionFrame? LastObservation { get; init; }
     public IReadOnlyList<AircraftCommandIntent> CommandIntents { get; init; } = [];
     public IReadOnlyList<string> DispatchJobIds { get; init; } = [];
@@ -55,7 +57,7 @@ public sealed record PhysicalAirframe(AircraftConditionRecord Identity, string R
     public string LocationLabel => Latest is null ? AllocatedBase is {} b ? $"Assigned base: {b.Name} ({b.Identifier}) · company allocation, not simulator observation" : "Unknown location" :
         $"{Latest.State} · {Latest.Context?.AirportIdentifier ?? "unrecognized location"} · {Latest.Telemetry.ObservedUtc:u}";
     public string Overview => $"{Registration} · {AllocatedTypeName ?? Identity.SimulatorModel} · {Availability}\n{LocationLabel}\n" +
-        (OwnerEntityId is {} owner ? $"Owned by {owner} · assigned player {AssignedPlayerId}\nCompany property; not a personal asset.\n" : "Legacy ownership/assignment unconfirmed.\n") +
+        OwnershipLabel+"\n" +
         (LastTransportStop is {} stop ? $"Last qualified transport stop: {stop.Name} · {stop.Arrival.ObservedUtc:u} (not parking/spawn authority)\n" : "") +
         $"Lifetime hours: {(Identity.AirframeHours?.ToString("F1") ?? "Unknown")} · observed airborne hours: {ObservedAirborneSeconds / 3600:F2} · landings since enrolment: {ObservedLandingCycles}";
     public override string ToString() => $"{Registration} · {AllocatedTypeName ?? Identity.SimulatorModel} · {Availability} · {LocationLabel}";
