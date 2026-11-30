@@ -194,7 +194,8 @@ public sealed class EmployedCargoJobsService : IEmployedCargoJobs
     private static string WageHistory(EconomyWorld world,PilotWage wage)
     {
         var payment=world.FinancialLedger.Single(x=>x.Kind==FinancialTransactionKind.PilotWage&&x.Wage?.FlightId==wage.FlightId);
-        return $"{wage.Summary}\nPaid once per flight · {payment.OccurredUtc:u}\nFlight: {wage.FlightId}\nPayment job: {payment.JobId}";
+        var tip=world.FinancialLedger.SingleOrDefault(t=>t.Kind==FinancialTransactionKind.SafariTip&&t.EvidenceId==payment.Id);
+        return $"{wage.Summary}"+(tip is null?"":$"\nSafari courtesy tip: {DollarDisplay.Format(tip.Amount)}")+$"\nPaid once per flight · {payment.OccurredUtc:u}\nFlight: {wage.FlightId}\nPayment job: {payment.JobId}";
     }
 }
 

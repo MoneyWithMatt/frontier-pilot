@@ -1,5 +1,17 @@
 # Handoff: playable-alpha
 
+## Completion continuation — 2026-11-30
+
+Matt explicitly requested completing the existing PR11. Baseline `c963a9f` was inspected, fetched and matched remote; PR11 remains draft/unmerged. First continuation checkpoint `b4b0a3e` adds company/airline treasuries, capital, company purchases, services over existing cargo/passenger demand, independent physical passengers and observation contracts, staged airfield construction and global declared airports. Subsequent work reuses cancellation/recovery from `0f1587e`, `4d1f64f`, `06765d0` and the safe fuel recheck from the existing cancellation branch. Other branches left untouched; no main merge or simulator action.
+
+Current continuation adds economy schema19 (retains branch schema17/18 cargo cancellation/recovery and refresh receipts), safe zero-opening company migration for old camps, finite company-funded passenger requests, airline gross allocation/pilot expenses, construction ground/air orders and phased expansion, 10% configurable Safari tips, independent mission recovery/cancellation and new UI. The comprehensive `CompleteAlphaJourneyTests` scenario passes through actual career creation, wages, market, synthetic physical cargo/passenger readback, surveyed/saved builder site, personally flown partial material delivery, ground delivery, resource company import, funded airline passenger service and save reopen. Rental counter itself is a synthetic observed-time fixture, not a native-time qualification claim.
+
+Local Release checkpoints `.ci-output-alpha-complete-04`:1011/0/0, zero warnings/errors. Extra cancellation/guard case and UI input-safety changes follow; `-05` is the current full check. Focused enterprise/cargo74/0/0 and airport-policy70/0/0. Earlier failures retained: newly implemented Safari tips changed expected cash; imported recovery needed its existing fuel recheck/fixture; schema assertion now follows current schema; advisory-airport tests updated for Matt's explicit policy while missing/moved/ambiguous coordinate refusal, binding, station, payload and proof assertions remain. No skips. New company/construction/passenger WPF smoke built but not run locally; hosted execution required.
+
+Exact next work: finish hosted WPF/package verification on continuation, inspect screenshots/receipts and download/hash candidate; update player/acceptance/manual-test docs, preserve versioned candidate as an unpublished draft release asset if API permits. No local new executable, MSFS, scenery installation or personal-save changes authorized by general development scope. Full simulated acceptance is separate from live playtesting; do not claim the latter. Original `.local-evidence/` remains untracked and preserved.
+
+The historical checkpoint below remains as prior evidence; this continuation supersedes its implementation backlog.
+
 - Approved specification: `docs/specs/playable-alpha.md`, Matt's 2026-11-30 implementation request (full scope remains authoritative).
 - Branch / PR: `codex/playable-alpha`, draft https://github.com/MoneyWithMatt/frontier-pilot/pull/11 .
 - Last implementation/validation commit: `1c374cbeee97f29ce5e98d338a9ad2b3ce8c8f0c`, clean hosted merge `d155a20679e043e53185b8efb90f595300fd9ae4`.

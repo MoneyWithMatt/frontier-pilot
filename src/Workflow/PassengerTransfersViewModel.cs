@@ -17,6 +17,7 @@ public sealed class PassengerTransfersViewModel : INotifyPropertyChanged
     public ActionCommand DisembarkCommand { get; }
     public ActionCommand ManifestCommand { get; }
     public ActionCommand CheckPayloadCommand { get; }
+    public ActionCommand CancelReservationCommand {get;}
     private string manifestWeights = "", aircraftPackageDirectory = "";
     public string ManifestWeights { get => manifestWeights; set { manifestWeights = value; Changed(); } }
     public string AircraftPackageDirectory { get => aircraftPackageDirectory; set { aircraftPackageDirectory = value; Changed(); } }
@@ -51,6 +52,7 @@ public sealed class PassengerTransfersViewModel : INotifyPropertyChanged
     {
         this.service = service; this.connect = connect;
         RefreshCommand = new(() => _ = RefreshAsync(), () => !busy && Enabled);
+        CancelReservationCommand=new(()=>_=CancelReservationAsync(),()=>!busy&&SelectedTransfer?.State==PassengerTransferState.Reserved);
         AcceptCommand = new(() => _ = AcceptAsync(), () => !busy && SelectedTransfer?.State == PassengerTransferState.Offered && SelectedAircraft is not null);
         BoardCommand = new(() => _ = BoardAsync(), () => !busy && service.CanBoard);
         DisembarkCommand = new(() => _ = DisembarkAsync(), () => !busy && service.CanDisembark);
@@ -62,6 +64,7 @@ public sealed class PassengerTransfersViewModel : INotifyPropertyChanged
     public Task BoardAsync() => Run(() => service.BoardAsync());
     public Task DisembarkAsync() => Run(() => service.DisembarkAsync());
     public Task CheckPayloadAsync() => Run(() => service.CheckPayloadAsync());
+    public Task CancelReservationAsync()=>Run(()=>service.CancelReservationAsync());
     public Task SetManifestAsync() => Run(() => service.SetManifestAsync(manifestWeights.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
         .Select(x => decimal.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray()));
     public async Task ObserveAsync(AircraftTelemetry? sample)
@@ -80,7 +83,7 @@ public sealed class PassengerTransfersViewModel : INotifyPropertyChanged
     }
     private void Changed()
     {
-        void Notify() { PropertyChanged?.Invoke(this, new("")); RefreshCommand?.Refresh(); AcceptCommand?.Refresh(); BoardCommand?.Refresh(); DisembarkCommand?.Refresh(); ManifestCommand?.Refresh(); CheckPayloadCommand?.Refresh(); }
+        void Notify() { PropertyChanged?.Invoke(this, new("")); RefreshCommand?.Refresh(); AcceptCommand?.Refresh(); BoardCommand?.Refresh(); DisembarkCommand?.Refresh(); ManifestCommand?.Refresh(); CheckPayloadCommand?.Refresh();CancelReservationCommand?.Refresh(); }
         if (context is not null && SynchronizationContext.Current != context) context.Post(_ => Notify(), null); else Notify();
     }
 }

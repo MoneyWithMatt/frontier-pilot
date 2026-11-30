@@ -21,11 +21,116 @@ public sealed class CargoJourneyService(IEconomyStateStore store, IAircraftLoadi
     public PassengerEndpoint? Here => World is {} w && Live is {} l ? location(w, l.Position) : null;
     public event Action? Changed;
 
+    public bool HasCargoMismatch => Manifest is {Cargo.Length:>0,Pending:null} m && Live is {} live &&
+        m.Stations.Where(s=>s.FrontierCargoKilograms>0).Any(s=>live.PayloadStations.SingleOrDefault(a=>a.Index==s.StationIndex) is not {} actual || Math.Abs(actual.CurrentWeightKilograms-s.TargetKilograms)>.25m);
+    public string CargoRecoveryPreview
+    {
+        get
+        {
+            if(!HasCargoMismatch)return "";
+            try
+            {
+                var targets=RestorationTargets(Manifest!,Live!);
+                return "MSFS no longer matches your saved cargo. Restore the recorded load: "+string.Join("; ",targets.Where(t=>t.FrontierCargoKilograms>0).Select(t=>$"station {t.StationIndex}: {Live!.PayloadStations.Single(s=>s.Index==t.StationIndex).CurrentWeightKilograms:0.###} → {t.TargetKilograms:0.###} kg"))+
+                    ". Fuel and other stations stay unchanged. Jobs, stock and pay stay unchanged. Any unfinished flight leg is aborted without arrival credit. Walk outside near this aircraft, then confirm recovery.";
+            }
+            catch(InvalidOperationException ex){return ex.Message;}
+        }
+    }
+    private static PlannedPayloadStation[] RestorationTargets(CargoAirframeManifest m,AircraftLoadingSnapshot live)
+    {
+        if(m.Aircraft!=live.Aircraft || m.StationLayout.Length!=live.PayloadStations.Count ||
+            m.StationLayout.Any(b=>live.PayloadStations.SingleOrDefault(s=>s.Index==b.Index)?.Name!=b.Name))
+            throw new InvalidOperationException("Cannot restore: aircraft identity or station layout differs from the saved manifest.");
+        return live.PayloadStations.Select(actual=>
+        {
+            var saved=m.Stations.SingleOrDefault(s=>s.StationIndex==actual.Index);
+            if(saved is null || saved.FrontierCargoKilograms==0)return new PlannedPayloadStation(actual.Index,actual.CurrentWeightKilograms,0,actual.CurrentWeightKilograms);
+            if(Math.Abs(actual.CurrentWeightKilograms-saved.TargetKilograms)>.25m && Math.Abs(actual.CurrentWeightKilograms-saved.BaselineKilograms)>.25m)
+                throw new InvalidOperationException($"Cannot restore station {actual.Index}: observed {actual.CurrentWeightKilograms:0.###} kg is neither the saved unrelated load ({saved.BaselineKilograms:0.###} kg) nor the committed target ({saved.TargetKilograms:0.###} kg). Manual changes are preserved; resolve this station in MSFS first.");
+            if(Math.Abs(actual.CurrentWeightKilograms-saved.TargetKilograms)>.25m && !actual.IsWritable || actual.AuthoritativeMaximumKilograms is {} max && saved.TargetKilograms>max)
+                throw new InvalidOperationException($"Cannot restore station {actual.Index}: its simulator write capability or reported limit blocks the saved target.");
+            return saved with {ReadBackKilograms=null};
+        }).ToArray();
+    }
+    public async Task PrepareCargoRestorationAsync(CancellationToken token=default)
+    {
+        await gate.WaitAsync(token).ConfigureAwait(false);
+        try
+        {
+            using var lease=await AircraftPayloadOperationLease.AcquireAsync(token).ConfigureAwait(false);
+            if(LegacyRecoveryGuard is {} guard)await guard(token).ConfigureAwait(false);
+            var w=await store.LoadAsync(token).ConfigureAwait(false)??throw new InvalidOperationException("No saved cargo.");
+            NoPassengers(w);
+            var id=selectedAirframe()??throw new InvalidOperationException("Select the recorded airframe.");
+            var m=w.CargoAirframes.SingleOrDefault(x=>x.AirframeId==id)??throw new InvalidOperationException("This airframe has no saved cargo.");
+            if(m.Pending is not null || m.Cargo.Length==0)throw new InvalidOperationException("Resolve the pending plan first, or load cargo normally if the manifest is empty.");
+            var live=(await simulator.ReadAsync(sdkRoot(),token).ConfigureAwait(false)).EnsureValid();Ground(live,m);
+            AuthorizeHandling?.Invoke(live,true);
+            var here=location(w,live.Position);
+            if(here?.Id!=m.LocationId)throw new InvalidOperationException("Restore only at the manifest's last committed stop. Recovery cannot establish a new arrival.");
+            var dispatch=DispatchGuard?.Invoke(live.Aircraft,m.Cargo.Select(c=>c.JobId).ToArray());
+            if(dispatch is not null)throw new InvalidOperationException(dispatch);
+            var targets=RestorationTargets(m,live);
+            if(targets.All(t=>Math.Abs(live.PayloadStations.Single(s=>s.Index==t.StationIndex).CurrentWeightKilograms-t.TargetKilograms)<=.25m))
+                throw new InvalidOperationException("Saved cargo already matches MSFS; no restoration is needed.");
+            var p=new CargoOperation("cargo-restore-"+Guid.NewGuid().ToString("N"),m.LocationId,Now,[],live.PayloadStations.ToArray(),targets,live.Position)
+                {RestoreCommittedCargo=true,FuelBefore=live.FuelTanks.ToArray(),AuthorizedUtc=Now};
+            World=(await store.ApplyAsync(current=>
+            {
+                NoPassengers(current);
+                if(current.Revision!=w.Revision)throw new IOException("Cargo changed during recovery preview. Refresh first.");
+                return CargoJourneyKernel.Replace(current,m with {Revision=m.Revision+1,Pending=p,
+                    Legs=m.Legs.Select(l=>CargoJourneyKernel.IsActive(l)?l with {AbortedUtc=Now}:l).ToArray()});
+            },token).ConfigureAwait(false)).World;
+            monitor.Reset();Live=live;Reason="RECOVERY PLAN SAVED: board the same aircraft and apply the saved cargo. Fuel, consignments, inventory and pay are unchanged; retained readback is required.";Changed?.Invoke();
+        }
+        finally{gate.Release();}
+    }
+
     public async Task RefreshAsync(CancellationToken token = default)
     {
         await gate.WaitAsync(token).ConfigureAwait(false);
         try { World = await store.LoadAsync(token).ConfigureAwait(false); Live = (await simulator.ReadAsync(sdkRoot(), token).ConfigureAwait(false)).EnsureValid(); Changed?.Invoke(); }
         finally { gate.Release(); }
+    }
+    public async Task PrepareCancellationAsync(string jobId,CancellationToken token=default)
+    {
+        await RefreshAsync(token).ConfigureAwait(false);
+        var w=World??throw new InvalidOperationException("No economy.");
+        var shipment=w.Shipments.Single(s=>s.JobId==jobId);
+        if(w.Jobs.Single(j=>j.Id==jobId).CargoCancellation is not null)return;
+        if(shipment.LoadedQuantity==0){await CancelEmptyJobAsync(jobId,token).ConfigureAwait(false);return;}
+        var m=Manifest??throw new InvalidOperationException("Select the airframe that owns this cargo.");
+        if(!m.Cargo.Any(c=>c.JobId==jobId))throw new InvalidOperationException("This cargo belongs to another aircraft.");
+        var desired=m.Cargo.ToDictionary(c=>c.JobId,c=>c.JobId==jobId?0:c.Kilograms);
+        var remove=shipment.LoadedQuantity;
+        var allocations=m.Stations.OrderByDescending(s=>s.FrontierCargoKilograms).Select(s=>
+        {var take=Math.Min(remove,s.FrontierCargoKilograms);remove-=take;return new CargoStationAllocation(s.StationIndex,s.FrontierCargoKilograms-take);}).ToArray();
+        await PrepareAsync(desired,allocations,token,jobId).ConfigureAwait(false);
+        Reason="Cancellation plan saved. Board this aircraft and apply the unload. No penalty; cancellation commits only after retained payload verification.";
+        Changed?.Invoke();
+    }
+    private async Task CancelEmptyJobAsync(string jobId,CancellationToken token)
+    {
+        await gate.WaitAsync(token).ConfigureAwait(false);
+        try
+        {
+            using var lease=await AircraftPayloadOperationLease.AcquireAsync(token).ConfigureAwait(false);
+            if(LegacyRecoveryGuard is {} guard)await guard(token).ConfigureAwait(false);
+            World=await store.LoadAsync(token).ConfigureAwait(false)??throw new InvalidOperationException("No economy.");
+            NoPassengers(World);
+            Live=(await simulator.ReadAsync(sdkRoot(),token).ConfigureAwait(false)).EnsureValid();Ground(Live,Manifest);
+            AuthorizeHandling?.Invoke(Live,false);
+            if(Manifest is {} m){if(m.Pending is not null)throw new InvalidOperationException("Resolve the saved physical handling plan first.");Claims(m,Live);}
+            if(World.CargoAirframes.Any(a=>a.AirframeId!=selectedAirframe()&&a.ManagedJobs.Contains(jobId)))throw new InvalidOperationException("Select this job's recorded airframe.");
+            var dispatch=DispatchGuard?.Invoke(Live.Aircraft,[jobId]);if(dispatch is not null)throw new InvalidOperationException(dispatch);
+            var here=Here??throw new InvalidOperationException("Stop at one unambiguous known cargo location.");
+            World=(await store.ApplyAsync(w=>CargoCancellationKernel.Commit(w,jobId,here.Id,Now),token).ConfigureAwait(false)).World;
+            Reason="Job cancelled without penalty. Reserved cargo released at origin; no delivery or payment awarded.";
+            WorldObserved?.Invoke(World);Changed?.Invoke();
+        }
+        finally{gate.Release();}
     }
     private static void NoPassengers(EconomyWorld w)
     {
@@ -52,7 +157,7 @@ public sealed class CargoJourneyService(IEconomyStateStore store, IAircraftLoadi
     }
 
     public async Task<CargoOperation> PrepareAsync(IReadOnlyDictionary<string, decimal> desired,
-        IReadOnlyList<CargoStationAllocation> allocations, CancellationToken token = default)
+        IReadOnlyList<CargoStationAllocation> allocations, CancellationToken token = default, string? cancelJobId = null)
     {
         await gate.WaitAsync(token).ConfigureAwait(false);
         var stage="checking existing loading records";
@@ -71,14 +176,16 @@ public sealed class CargoJourneyService(IEconomyStateStore store, IAircraftLoadi
             stage="checking cargo, aircraft eligibility and station distribution";
             var here = location(w, live.Position) ?? throw new InvalidOperationException("Stop at one unambiguous known cargo location.");
             if (m?.Pending is not null) throw new InvalidOperationException("Resolve the persisted cargo preview/operation before preparing another.");
-            if (m?.Legs.Any(x => x.SettledUtc is null) == true) throw new InvalidOperationException("Complete the current armed leg before changing cargo.");
+            if (cancelJobId is null && m?.Legs.Any(x => CargoJourneyKernel.IsActive(x)) == true) throw new InvalidOperationException("Complete the current armed leg before changing cargo.");
             if (w.Shipments.Any(s => s.LoadedQuantity > 0 && !w.CargoAirframes.Any(a => a.ManagedJobs.Contains(s.JobId))))
                 throw new InvalidOperationException("Legacy loaded cargo requires its existing Aircraft recovery flow before multi-stop handling. No ownership was inferred.");
-            if (w.CargoAirframes.Any(a => a.AirframeId != id && (a.Cargo.Length > 0 || a.Pending is not null || a.Legs.Any(l => l.SettledUtc is null))))
+            if (w.CargoAirframes.Any(a => a.AirframeId != id && (a.Cargo.Length > 0 || a.Pending is not null || a.Legs.Any(l => CargoJourneyKernel.IsActive(l)))))
                 throw new InvalidOperationException("Finish the other airframe's cargo journey before starting another active flight.");
             if (m is not null) Claims(m, live);
             var changes = desired.Select(x => new CargoChange(x.Key, w.Shipments.Single(s => s.JobId == x.Key).LoadedQuantity, x.Value)).Where(x => x.Before != x.After).ToArray();
             if (changes.Length == 0) throw new InvalidOperationException("Select at least one consignment quantity change.");
+            if(cancelJobId is not null && (changes.Length!=1 || changes[0].JobId!=cancelJobId || changes[0].After!=0 || w.LogisticsContracts.Any(c=>c.JobId==cancelJobId)))
+                throw new InvalidOperationException("Cancellation must unload exactly one complete ordinary cargo consignment.");
             foreach (var c in changes)
             {
                 var job = w.Jobs.Single(x => x.Id == c.JobId); var shipment = w.Shipments.Single(x => x.JobId == c.JobId);
@@ -88,9 +195,9 @@ public sealed class CargoJourneyService(IEconomyStateStore store, IAircraftLoadi
                     c.Before > 0 && m?.Cargo.Any(x => x.JobId == c.JobId) != true || w.CargoAirframes.Any(a => a.AirframeId != id && a.ManagedJobs.Contains(c.JobId)))
                     throw new InvalidOperationException("Consignment quantity, acceptance or aircraft ownership is incompatible.");
                 if (c.After > c.Before && shipment.OriginLocationId != here.Id) throw new InvalidOperationException("Additional reserved cargo is only available at its origin.");
-                if (c.After < c.Before && shipment.DestinationLocationId != here.Id && (shipment.OriginLocationId != here.Id || shipment.State == ShipmentState.InTransit))
+                if (cancelJobId is null && c.After < c.Before && shipment.DestinationLocationId != here.Id && shipment.OriginLocationId != here.Id)
                     throw new InvalidOperationException("Deliver at this consignment's destination, or return unflown cargo at its origin. Off-route disposal is not part of this flow.");
-                if (c.After < c.Before && here.Id == shipment.DestinationLocationId)
+                if (cancelJobId is null && c.After < c.Before && here.Id == shipment.DestinationLocationId)
                 {
                     var leg = m is null ? throw new InvalidOperationException("No flight leg.") : CargoJourneyKernel.DeliveryLeg(w, m.Id, c.JobId);
                     var carried = leg.Carried.Single(x => x.JobId == c.JobId);
@@ -112,10 +219,12 @@ public sealed class CargoJourneyService(IEconomyStateStore store, IAircraftLoadi
             var plan = total > 0 ? AircraftLoadPlan.Create(baselineSnapshot, total, allocations) :
                 new AircraftLoadPlan(0, live.PayloadStations.Select(s => new PlannedPayloadStation(s.Index, baselines[s.Index], 0, baselines[s.Index])).ToArray(), baselines.Values.Sum(), null, null, []);
             var operation = new CargoOperation("cargo-op-" + Guid.NewGuid().ToString("N"), here.Id, Now, changes,
-                live.PayloadStations.ToArray(), plan.Stations.ToArray(), live.Position) { FuelBefore = live.FuelTanks.ToArray(), AuthorizedUtc = Now };
+                live.PayloadStations.ToArray(), plan.Stations.ToArray(), live.Position) { FuelBefore = live.FuelTanks.ToArray(), AuthorizedUtc = Now, CancelJobId=cancelJobId };
             m ??= new CargoAirframeManifest(CargoJourneyKernel.ManifestId(id), id, live.Aircraft, w.Jobs.Single(x => x.Id == changes[0].JobId).PlayerId, 1, here.Id, [], [], [], null, [], []) { StationLayout = live.PayloadStations.ToArray() };
             var expected = m.Revision;
-            var updated = m with { LocationId = here.Id, Revision = expected + 1, Pending = operation, ManagedJobs = m.ManagedJobs.Concat(changes.Select(x => x.JobId)).Distinct().ToArray() };
+            var updated = m with { LocationId = here.Id, Revision = expected + 1, Pending = operation,
+                Legs=cancelJobId is null?m.Legs:m.Legs.Select(l=>CargoJourneyKernel.IsActive(l)?l with {AbortedUtc=Now}:l).ToArray(),
+                ManagedJobs = m.ManagedJobs.Concat(changes.Select(x => x.JobId)).Distinct().ToArray() };
             stage="saving the loading plan";
             World = (await store.ApplyAsync(current =>
             {
@@ -131,7 +240,7 @@ public sealed class CargoJourneyService(IEconomyStateStore store, IAircraftLoadi
         finally { gate.Release(); }
     }
 
-    private void CheckOperation(CargoAirframeManifest m, CargoOperation p, AircraftLoadingSnapshot live, bool complete)
+    private void CheckOperation(CargoAirframeManifest m, CargoOperation p, AircraftLoadingSnapshot live, bool complete,bool recheckFuel=false)
     {
         Ground(live, m);
         if (location(World!, live.Position)?.Id != p.LocationId || WorldTracking.DistanceMeters(live.Position.Latitude, live.Position.Longitude, p.Position.Latitude, p.Position.Longitude) > 25)
@@ -146,7 +255,7 @@ public sealed class CargoJourneyService(IEconomyStateStore store, IAircraftLoadi
                 Math.Abs(actual.CurrentWeightKilograms - target) > .25m && (complete || Math.Abs(actual.CurrentWeightKilograms - before.CurrentWeightKilograms) > .25m))
                 throw new InvalidOperationException("Station readback conflicts with saved before/target mass or MSFS refused/clamped a write. Intent retained; no manual payload was overwritten.");
         }
-        if (p.FuelBefore.Length != live.FuelTanks.Count || p.FuelBefore.Any(b => live.FuelTanks.SingleOrDefault(x => x.Id == b.Id) is not {} f || Math.Abs(f.QuantityGallons - b.QuantityGallons) > .05m))
+        if (p.FuelBefore.Length != live.FuelTanks.Count || p.FuelBefore.Any(b => live.FuelTanks.SingleOrDefault(x => x.Id == b.Id) is not {} f || !recheckFuel && Math.Abs(f.QuantityGallons - b.QuantityGallons) > .05m))
             throw new InvalidOperationException("Fuel changed during cargo handling. Cargo intent retained; fuel was never written.");
     }
     public async Task ApplyAsync(CancellationToken token = default)
@@ -200,7 +309,7 @@ public sealed class CargoJourneyService(IEconomyStateStore store, IAircraftLoadi
                 }, token).ConfigureAwait(false)).World;
                 World = (await store.ApplyAsync(w => CargoJourneyKernel.CommitOperation(w, m.Id, p.Id,
                     (world, job) => FlightAttemptTracker.CargoDeliveryEvidence(world, m.Id, job, Now)), token).ConfigureAwait(false)).World;
-                Reason = "CONFIRMED: physical cargo readback retained; consignments, inventories and completion committed atomically.";
+                Reason = p.RestoreCommittedCargo ? "RECOVERED: saved cargo restored and retained in MSFS. Jobs, inventory, fuel and pay unchanged. Prepare a new flight leg when ready." : "CONFIRMED: physical cargo readback retained; consignments, inventories and completion committed atomically.";
             }
             catch (Exception ex)
             {
@@ -223,16 +332,19 @@ public sealed class CargoJourneyService(IEconomyStateStore store, IAircraftLoadi
         await gate.WaitAsync(token).ConfigureAwait(false);
         try
         {
+            using var lease=await AircraftPayloadOperationLease.AcquireAsync(token).ConfigureAwait(false);
             World = await store.LoadAsync(token).ConfigureAwait(false) ?? throw new InvalidOperationException("No economy.");
             var m = Manifest ?? throw new InvalidOperationException("Select the cargo airframe.");
             var p = m.Pending ?? throw new InvalidOperationException("No pending cargo operation.");
-            Live = (await simulator.ReadAsync(sdkRoot(), token).ConfigureAwait(false)).EnsureValid(); CheckOperation(m, p, Live, false); AuthorizeHandling?.Invoke(Live, true);
+            Live = (await simulator.ReadAsync(sdkRoot(), token).ConfigureAwait(false)).EnsureValid(); CheckOperation(m, p, Live, false,recheckFuel:true); AuthorizeHandling?.Invoke(Live, true);
+            if(p.WriteStarted&&Live.Weights.CurrentGrossWeightKilograms is null)throw new InvalidOperationException("MSFS total aircraft weight is unavailable for fuel recovery. Pending cargo and its prior weight anchor are retained.");
+            var expectedGross=Live.Weights.CurrentGrossWeightKilograms+p.Targets.Sum(t=>t.TargetKilograms-Live.PayloadStations.Single(s=>s.Index==t.StationIndex).CurrentWeightKilograms);
             World = (await store.ApplyAsync(w =>
             {
                 if (w.Revision != World.Revision) throw new IOException("Manifest changed. Refresh.");
-                return CargoJourneyKernel.Replace(w, m with { Revision = m.Revision + 1, Pending = p with { AuthorizedUtc = Now } });
+                return CargoJourneyKernel.Replace(w, m with { Revision = m.Revision + 1, Pending = p with { AuthorizedUtc = Now,FuelBefore=Live.FuelTanks.ToArray(),ExpectedGrossKilograms=expectedGross,Verified=false,VerifiedUtc=null,Problem=null } });
             }, token).ConfigureAwait(false)).World;
-            Reason = "Outside authorization renewed for the same immutable targets. Board the same aircraft and retry Apply."; Changed?.Invoke();
+            Reason = "Current fuel rechecked without writing it; outside authorization renewed for the same cargo targets. Board the same aircraft and retry Apply with fuel stable. Cargo remains unconfirmed until retained readback."; Changed?.Invoke();
         }
         finally { gate.Release(); }
     }
@@ -247,11 +359,11 @@ public sealed class CargoJourneyService(IEconomyStateStore store, IAircraftLoadi
             Live = (await simulator.ReadAsync(sdkRoot(), token).ConfigureAwait(false)).EnsureValid(); Ground(Live, m);
             if (m.Pending is {} p && p.BeforeStations.Any(b => Live.PayloadStations.SingleOrDefault(s => s.Index == b.Index) is not {} actual || actual.Name != b.Name || Math.Abs(actual.CurrentWeightKilograms-b.CurrentWeightKilograms)>.25m))
                 throw new InvalidOperationException("This operation may already have changed payload. Resolve it with Apply/retry; it cannot be discarded.");
-            if (m.Legs.Any(l => l.SettledUtc is null && l.Flight is not null)) throw new InvalidOperationException("An armed leg cannot be discarded; its recorded progress is retained.");
+            if (m.Legs.Any(l => CargoJourneyKernel.IsActive(l) && l.Flight is not null)) throw new InvalidOperationException("An armed leg cannot be discarded; its recorded progress is retained.");
             World = (await store.ApplyAsync(w =>
             {
                 if (w.Revision != World.Revision) throw new IOException("Manifest changed. Refresh.");
-                return CargoJourneyKernel.Replace(w, m with { Revision=m.Revision+1, Pending=null, Legs=m.Legs.Where(l=>l.SettledUtc is not null).ToArray() });
+                return CargoJourneyKernel.Replace(w, m with { Revision=m.Revision+1, Pending=null, Legs=m.Legs.Where(l=>!CargoJourneyKernel.IsActive(l)).ToArray() });
             }, token).ConfigureAwait(false)).World;
             monitor.Reset(); Reason="Unapplied preview / unarmed next-stop plan discarded. Committed cargo and history are unchanged."; Changed?.Invoke();
         }
@@ -271,7 +383,7 @@ public sealed class CargoJourneyService(IEconomyStateStore store, IAircraftLoadi
             AircraftMarketKernel.RequireDispatch(World,m.AirframeId,m.Cargo.Select(c=>c.JobId));
             Live = (await simulator.ReadAsync(sdkRoot(), token).ConfigureAwait(false)).EnsureValid(); Ground(Live, m); Claims(m, Live);
             var here = location(World, Live.Position) ?? throw new InvalidOperationException("Stop at a known location.");
-            if (!destination.CanGenerate || destination.Id == here.Id || !World.Locations.Any(x => x.Id == destination.Id) || m.Pending is not null || m.Cargo.Length == 0 || m.Legs.Any(x => x.SettledUtc is null))
+            if (!destination.CanGenerate || destination.Id == here.Id || !World.Locations.Any(x => x.Id == destination.Id) || m.Pending is not null || m.Cargo.Length == 0 || m.Legs.Any(x => CargoJourneyKernel.IsActive(x)))
                 throw new InvalidOperationException("Select another known qualified location with cargo aboard, no pending operation and no active leg.");
             var employers = m.Cargo.Select(c => World.Jobs.Single(j => j.Id == c.JobId)).Where(j => !World.LogisticsContracts.Any(c => c.JobId == j.Id))
                 .Select(j => World.Businesses.Single(b => b.Id == j.EmployerBusinessId)).Where(b => b.PilotHourlyRate is not null).DistinctBy(b => b.Id).ToArray();
@@ -292,7 +404,7 @@ public sealed class CargoJourneyService(IEconomyStateStore store, IAircraftLoadi
         try
         {
             World = await store.LoadAsync(token).ConfigureAwait(false) ?? throw new InvalidOperationException("No economy."); NoPassengers(World);
-            var m = Manifest ?? throw new InvalidOperationException("No cargo manifest."); var leg = m.Legs.Single(x => x.SettledUtc is null);
+            var m = Manifest ?? throw new InvalidOperationException("No cargo manifest."); var leg = m.Legs.Single(x => CargoJourneyKernel.IsActive(x));
             if (leg.Flight is not null) return;
             Live = (await simulator.ReadAsync(sdkRoot(), token).ConfigureAwait(false)).EnsureValid(); Ground(Live, m); Claims(m, Live);
             var flight = monitor.Board(Context(m, leg), Now);
@@ -313,7 +425,7 @@ public sealed class CargoJourneyService(IEconomyStateStore store, IAircraftLoadi
         {
             World = await store.LoadAsync(token).ConfigureAwait(false);
             if(World is {} observed)WorldObserved?.Invoke(observed);
-            if (Manifest is not {} m || m.Legs.SingleOrDefault(x => x.SettledUtc is null) is not {} leg) return;
+            if (Manifest is not {} m || m.Legs.SingleOrDefault(x => CargoJourneyKernel.IsActive(x)) is not {} leg) return;
             if (sample is null) { monitor.Reset(); Reason = "Tracking disconnected. Cargo and proven progress retained; no gap time accrues."; Changed?.Invoke(); return; }
             NoPassengers(World!);
             Live = (await simulator.ReadAsync(sdkRoot(), token).ConfigureAwait(false)).EnsureValid(); Claims(m, Live);

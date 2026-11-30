@@ -130,6 +130,7 @@ internal static partial class Program
                 employedWindow.Close();
                 await CheckPassengerTransfers(folder);
                 await CheckPlayableAlpha(folder);
+                await CheckEnterprises(folder);
                 await CheckCargoJourney(folder);
                 await CheckOffshoreMissions(folder);
                 result=0;

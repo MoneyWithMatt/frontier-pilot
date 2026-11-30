@@ -128,6 +128,7 @@ public sealed class PassengerTransfersService
                 PassengerTransports = accepted.World.PassengerTransports.Append(transport).ToArray() }).EnsureValid(), true);
         }, token).ConfigureAwait(false);
     }
+    public Task CancelReservationAsync(CancellationToken token=default)=>MutateAsync(w=>PassengerTransferKernel.CancelReservation(w,SelectedId??throw new InvalidOperationException("Choose a passenger reservation."),utcNow()),token);
 
     public async Task BoardAsync(CancellationToken token = default)
     {

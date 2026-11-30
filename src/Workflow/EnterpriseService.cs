@@ -12,6 +12,8 @@ public sealed class EnterpriseService(IEconomyStateStore store,Func<IReadOnlyLis
         var w=await store.LoadAsync();if(w is null)return;
         await store.ApplyAsync(current=>current.ConstructionEnrollmentUtc is not null?new(current,false):new((current with {Revision=current.Revision+1,ConstructionEnrollmentUtc=Now,LegacyAirportIds=airports().Select(a=>a.Id).ToArray()}).EnsureValid(),true));
         await store.ApplyAsync(PlayerCompanyKernel.MigrateOperations);
+        if(w.Locations.Any(l=>l.Id==EmployedCargoPrototype.ErosId&&l.Kind==EconomicLocationKind.Gateway))
+            await store.ApplyAsync(current=>PersistentEconomyKernel.EnsurePrototypeGatewayStock(current,new(),Now));
         await store.ApplyAsync(w=>AirportDevelopmentKernel.Advance(w,Now));
         World=await store.LoadAsync();
     }

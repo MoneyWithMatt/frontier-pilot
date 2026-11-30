@@ -6,6 +6,7 @@ public sealed record CompanyDisplay(PlayerCompany Company,decimal Balance,decima
 {public string Id=>Company.Id;public string Name=>Company.Name;public string Summary=>$"{Company.Name} · {Company.Kind} · {Company.Base.Name} · treasury {DollarDisplay.Format(Balance)} · available {DollarDisplay.Format(Available)}";public override string ToString()=>Company.Name;}
 public sealed record EnterpriseDemand(string Id,string Type,string Customer,PassengerEndpoint Origin,PassengerEndpoint Destination,decimal Gross,string Details)
 {public string Route=>Origin.Name+" → "+Destination.Name;public string Revenue=>DollarDisplay.Format(Gross);}
+public sealed record EnterpriseTransaction(DateTimeOffset OccurredUtc,FinancialTransactionKind Kind,string FromEntityId,string ToEntityId,decimal Amount);
 public sealed record DevelopmentDisplay(AirportDevelopment Project,decimal Delivered,decimal Incoming)
 {public string Id=>Project.Id;public string Name=>Project.Endpoint.Name;public string Summary=>$"{Name} ({Project.Identifier}) · {(Project.CompletedUtc is not null?"Economic construction complete":Project.FundedUtc is null?"Planned / unfunded":"Funded / awaiting materials")} · works {DollarDisplay.Format(Project.EarthworksCost)} · materials {Delivered:0.##}/{Project.RequiredKilograms:0.##} kg, incoming {Incoming:0.##} kg. Scenery compilation/installation is separate.";public override string ToString()=>Name;}
 
@@ -16,15 +17,17 @@ public sealed class EnterpriseViewModel : INotifyPropertyChanged
     {
         this.service=service;this.refreshGameplay=refreshGameplay;
         RefreshCommand=Command(()=>Task.CompletedTask);
-        CreateCompanyCommand=Command(()=>service.Create(CompanyName,CompanyKind,Base??throw new InvalidOperationException("Choose a base airport."),InitialFunding));
-        DepositCommand=Command(()=>service.Transfer(CompanyId,TransferAmount,true));WithdrawalCommand=Command(()=>service.Transfer(CompanyId,TransferAmount,false));
+        CreateCompanyCommand=Command(()=>service.Create(CompanyName,CompanyKind,Base??throw new InvalidOperationException("Choose a base airport."),Number(InitialFunding)));
+        DepositCommand=Command(()=>service.Transfer(CompanyId,Number(TransferAmount),true));WithdrawalCommand=Command(()=>service.Transfer(CompanyId,Number(TransferAmount),false));
         RouteCommand=Command(()=>service.Route(CompanyId,Origin??throw new InvalidOperationException("Choose an origin."),Destination??throw new InvalidOperationException("Choose a destination.")));
-        PostCommand=Command(async()=>{var d=SelectedDemand??throw new InvalidOperationException("Choose existing customer demand.");if(SelectedCompany?.Company.Kind==PlayerCompanyKind.Airline)await service.Route(CompanyId,d.Origin,d.Destination);await service.Post(CompanyId,d.Id,PilotPayment);});
-        PassengerRequestCommand=Command(()=>service.RequestPassengers(CompanyId,Origin??throw new InvalidOperationException("Choose origin."),Destination??throw new InvalidOperationException("Choose destination."),PassengerCount,CustomerBudget,TravelPurpose));
+        PostCommand=Command(async()=>{var d=SelectedDemand??throw new InvalidOperationException("Choose existing customer demand.");if(SelectedCompany?.Company.Kind==PlayerCompanyKind.Airline)await service.Route(CompanyId,d.Origin,d.Destination);await service.Post(CompanyId,d.Id,Number(PilotPayment));});
+        PassengerRequestCommand=Command(()=>service.RequestPassengers(CompanyId,Origin??throw new InvalidOperationException("Choose origin."),Destination??throw new InvalidOperationException("Choose destination."),Count(PassengerCount),Number(CustomerBudget),TravelPurpose));
         PlanCommand=Command(()=>service.Plan(SelectedAirport?.Id??throw new InvalidOperationException("Save and select a surveyed runway plan.")));
-        FundCommand=Command(()=>service.Fund(DevelopmentId));GroundCommand=Command(()=>service.Order(DevelopmentId,MaterialQuantity,true,null,MaterialPilotPayment));
-        AirCommand=Command(()=>service.Order(DevelopmentId,MaterialQuantity,false,MaterialOrigin?.Id,MaterialPilotPayment));CompleteCommand=Command(()=>service.Complete(DevelopmentId));
-        RegisterAirportCommand=Command(()=>service.RegisterAirport(AirportIdentifier,AirportName,AirportLatitude,AirportLongitude));
+        FundCommand=Command(()=>service.Fund(DevelopmentId));GroundCommand=Command(()=>service.Order(DevelopmentId,Number(MaterialQuantity),true,null,1));
+        AirCommand=Command(()=>service.Order(DevelopmentId,Number(MaterialQuantity),false,MaterialOrigin?.Id,Number(MaterialPilotPayment)));CompleteCommand=Command(()=>service.Complete(DevelopmentId));
+        RegisterAirportCommand=Command(()=>service.RegisterAirport(AirportIdentifier,AirportName,Coordinate(AirportLatitude),Coordinate(AirportLongitude)));
+        AttachOperationCommand=Command(()=>service.Mutate(w=>PlayerCompanyKernel.AttachOperation(w,SelectedResourceOperation?.Id??throw new InvalidOperationException("Choose a prospecting operation."),CompanyId)));
+        PersonalFinanceCommand=new(()=>{showPersonalFinance=true;Notify();},()=>!busy);commands.Add(PersonalFinanceCommand);
     }
     private string CompanyId=>SelectedCompany?.Id??throw new InvalidOperationException("Choose a company.");
     private string DevelopmentId=>SelectedDevelopment?.Id??throw new InvalidOperationException("Choose a construction project.");
@@ -34,18 +37,18 @@ public sealed class EnterpriseViewModel : INotifyPropertyChanged
     public string CompanyName {get;set;}="My Aviation Company";
     public PlayerCompanyKind CompanyKind {get;set;}=PlayerCompanyKind.Airline;
     public IReadOnlyList<PlayerCompanyKind> CompanyKinds {get;}=Enum.GetValues<PlayerCompanyKind>();
-    public decimal InitialFunding {get;set;}=1000;
-    public decimal TransferAmount {get;set;}=500;
-    public decimal PilotPayment {get;set;}=200;
-    public decimal CustomerBudget {get;set;}=250;
-    public int PassengerCount {get;set;}=2;
+    public string InitialFunding {get;set;}="1000";
+    public string TransferAmount {get;set;}="500";
+    public string PilotPayment {get;set;}="200";
+    public string CustomerBudget {get;set;}="250";
+    public string PassengerCount {get;set;}="2";
     public string TravelPurpose {get;set;}="Company personnel / customer journey";
-    public decimal MaterialQuantity {get;set;}=10;
-    public decimal MaterialPilotPayment {get;set;}=100;
+    public string MaterialQuantity {get;set;}="10";
+    public string MaterialPilotPayment {get;set;}="100";
     public string AirportIdentifier {get;set;}="";
     public string AirportName {get;set;}="";
-    public double AirportLatitude {get;set;}
-    public double AirportLongitude {get;set;}
+    public string AirportLatitude {get;set;}="";
+    public string AirportLongitude {get;set;}="";
     public IReadOnlyList<CompanyDisplay> Companies {get;private set;}=[];
     public IReadOnlyList<PassengerEndpoint> Endpoints {get;private set;}=[];
     public IReadOnlyList<EnterpriseDemand> Demand {get;private set;}=[];
@@ -56,15 +59,34 @@ public sealed class EnterpriseViewModel : INotifyPropertyChanged
     public PassengerEndpoint? Destination {get;set;}
     public PassengerEndpoint? MaterialOrigin {get;set;}
     public SavedAirport? SelectedAirport {get;set;}
-    public CompanyDisplay? SelectedCompany {get;set;}
-    public DevelopmentDisplay? SelectedDevelopment {get;set;}
+    private CompanyDisplay? selectedCompany;
+    private bool showPersonalFinance;
+    public CompanyDisplay? SelectedCompany {get=>selectedCompany;set{selectedCompany=value;showPersonalFinance=false;Notify();}}
+    public string? SelectedCompanyId {get=>selectedCompany?.Id;set{if(value is not null&&Companies.FirstOrDefault(c=>c.Id==value) is {} c)SelectedCompany=c;}}
+    private DevelopmentDisplay? selectedDevelopment;
+    public DevelopmentDisplay? SelectedDevelopment {get=>selectedDevelopment;set{selectedDevelopment=value;Notify();}}
+    public string? SelectedDevelopmentId {get=>selectedDevelopment?.Id;set{if(value is not null&&Developments.FirstOrDefault(d=>d.Id==value) is {} d)SelectedDevelopment=d;}}
+    public IReadOnlyList<EconomicOperation> ResourceOperations=>service.World?.Operations??[];
+    public EconomicOperation? SelectedResourceOperation {get;set;}
+    public ActionCommand AttachOperationCommand {get;}
     private EnterpriseDemand? selectedDemand;
-    public EnterpriseDemand? SelectedDemand {get=>selectedDemand;set{selectedDemand=value;if(value is not null){Origin=value.Origin;Destination=value.Destination;PilotPayment=decimal.Round(value.Gross*new EnterprisePolicy().DefaultPilotShare,2);}Notify();}}
-    public IReadOnlyList<FinancialTransaction> Transactions=>service.World?.FinancialLedger.Where(t=>SelectedCompany is {} c&&(t.FromEntityId==c.Id||t.ToEntityId==c.Id)).OrderByDescending(t=>t.OccurredUtc).Take(100).ToArray()??[];
+    public EnterpriseDemand? SelectedDemand {get=>selectedDemand;set{selectedDemand=value;if(value is not null){Origin=value.Origin;Destination=value.Destination;PilotPayment=decimal.Round(value.Gross*new EnterprisePolicy().DefaultPilotShare,2).ToString(System.Globalization.CultureInfo.CurrentCulture);}Notify();}}
+    public IReadOnlyList<EnterpriseTransaction> Transactions
+    {
+        get
+        {
+            if(service.World is not {} w)return [];
+            var id=showPersonalFinance?EmployedCargoPrototype.PlayerId:SelectedCompany?.Id??EmployedCargoPrototype.PlayerId;
+            string Label(string entity)=>entity==EmployedCargoPrototype.PlayerId?"Personal account":w.Businesses.SingleOrDefault(b=>b.Id==entity)?.Name??entity;
+            return w.FinancialLedger.Where(t=>t.FromEntityId==id||t.ToEntityId==id).OrderByDescending(t=>t.OccurredUtc).Take(100).Select(t=>new EnterpriseTransaction(t.OccurredUtc,t.Kind,Label(t.FromEntityId),Label(t.ToEntityId),t.Amount)).ToArray();
+        }
+    }
+    public ActionCommand PersonalFinanceCommand {get;}
     public string CompanyOverview
     {
         get
         {
+            if(showPersonalFinance)return PersonalBalance+" · personal wages, tips, rentals, purchases and company capital transfers. Select a company to return to its treasury.";
             if(SelectedCompany is not {} c||service.World is not {} w)return "Choose a company to inspect its treasury, fleet, services and resource operations.";
             var owned=w.IndependentAircraft.Where(a=>a.CompanyId==c.Id).Select(a=>w.AircraftListings.Single(l=>l.Id==a.ListingId).Model);
             var services=w.CompanyServices.Where(s=>s.CompanyId==c.Id).ToArray();
@@ -91,12 +113,15 @@ public sealed class EnterpriseViewModel : INotifyPropertyChanged
             Endpoints=service.Endpoints;Base??=Endpoints.FirstOrDefault();Origin??=Endpoints.FirstOrDefault();Destination??=Endpoints.Skip(1).FirstOrDefault();MaterialOrigin??=Endpoints.FirstOrDefault(e=>e.Id==EmployedCargoPrototype.ErosId);SelectedAirport??=Airports.FirstOrDefault();
             Demand=service.CargoDemand.Select(j=>new EnterpriseDemand(j.JobId,"Cargo",j.Employer,new(j.OriginLocationId!,j.Origin,j.OriginLatitude!.Value,j.OriginLongitude!.Value),new(j.DestinationLocationId!,j.Destination,j.DestinationLatitude!.Value,j.DestinationLongitude!.Value),w.Requirements.Single(r=>r.Id==w.Jobs.Single(x=>x.Id==j.JobId).RequirementId).PaymentAmount,j.Cargo))
                 .Concat(service.PassengerDemand.Select(t=>new EnterpriseDemand(t.Id,"Passengers",w.Businesses.Single(b=>b.Id==t.EmployerId).Name,t.Origin,t.Destination,t.ContractPayment!.Value,t.People))).Where(d=>!w.CompanyServices.Any(s=>s.JobId==d.Id)).ToArray();
-            Developments=w.AirportDevelopments.Select(d=>new DevelopmentDisplay(d,w.Inventories.Single(i=>i.LocationId==d.Endpoint.Id&&i.ResourceId==EmployedCargoPrototype.ResourceId).AvailableQuantity,w.ConstructionOrders.Where(o=>o.DevelopmentId==d.Id&&o.CancelledUtc is null&&o.DeliveredUtc is null&&(o.JobId is null||w.Jobs.Single(j=>j.Id==o.JobId).State is EconomyJobState.Offered or EconomyJobState.Accepted)).Sum(o=>o.Kilograms-(o.JobId is null?0:w.Shipments.SingleOrDefault(s=>s.JobId==o.JobId)?.DeliveredQuantity??0)))).ToArray();
+            Developments=w.AirportDevelopments.GroupBy(d=>d.AirportId).Select(g=>g.Last()).Select(d=>new DevelopmentDisplay(d,w.Inventories.Single(i=>i.LocationId==d.Endpoint.Id&&i.ResourceId==EmployedCargoPrototype.ResourceId).AvailableQuantity,w.ConstructionOrders.Where(o=>o.DevelopmentId==d.Id&&o.CancelledUtc is null&&o.DeliveredUtc is null&&(o.JobId is null||w.Jobs.Single(j=>j.Id==o.JobId).State is EconomyJobState.Offered or EconomyJobState.Accepted)).Sum(o=>o.Kilograms-(o.JobId is null?0:w.Shipments.SingleOrDefault(s=>s.JobId==o.JobId)?.DeliveredQuantity??0)))).ToArray();
             SelectedDevelopment=Developments.FirstOrDefault(d=>d.Id==development)??Developments.FirstOrDefault();
             Status="Saved. Company accounts and commitments are separate from personal cash. Routes describe services; only existing funded demand can earn airline revenue. Economic construction, compiled scenery and installed scenery remain separate.";
         }
         catch(Exception e){Status=e.Message;}
         finally{busy=false;Notify();}
     }
+    private static decimal Number(string text)=>decimal.TryParse(text,System.Globalization.NumberStyles.Number,System.Globalization.CultureInfo.CurrentCulture,out var value)?value:throw new InvalidOperationException("Enter a valid numeric amount before committing this transaction.");
+    private static double Coordinate(string text)=>double.TryParse(text,System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.CurrentCulture,out var value)&&double.IsFinite(value)?value:throw new InvalidOperationException("Enter both declared airport coordinates explicitly.");
+    private static int Count(string text)=>int.TryParse(text,out var value)?value:throw new InvalidOperationException("Enter a whole passenger count.");
     public void Notify(){PropertyChanged?.Invoke(this,new(null));foreach(var c in commands)c.Refresh();}
 }

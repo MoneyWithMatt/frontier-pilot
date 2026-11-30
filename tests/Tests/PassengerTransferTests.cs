@@ -128,7 +128,7 @@ public sealed class PassengerTransferTests : IDisposable
         await service.DisembarkAsync(); Assert.Equal(TimeSpan.FromSeconds(10).Ticks, Assert.Single((await store.LoadAsync())!.FinancialLedger).Wage!.AirborneTicks);
     }
 
-    [Fact] public async Task BoardingRequiresExactMappingFreshOriginAndAircraftAtBothEndpoints()
+    [Fact] public async Task BoardingRequiresExactMappingFreshOriginAndPhysicalConfigurationWhileAirportReportsAreAdvisory()
     {
         await Setup(); service.SelectedId = transfer.Id;
         await Assert.ThrowsAsync<InvalidOperationException>(() => service.AcceptAsync("h125"));
@@ -142,9 +142,10 @@ public sealed class PassengerTransferTests : IDisposable
         utc = Start.AddSeconds(35); await Assert.ThrowsAsync<InvalidOperationException>(() => service.BoardAsync());
         var restricted = new EmployerDestinationCatalogue([new("FYWB", "Approved", "FYWB", -23, 15, "Synthetic aircraft exclusion", Start, ["c208"])]);
         service = NewService(restricted); await service.RefreshAsync(); service.SelectedId = transfer.Id;
-        Assert.DoesNotContain(service.VisibleTransfers, x => x.State == PassengerTransferState.Offered);
+        Assert.Contains(service.VisibleTransfers, x => x.State == PassengerTransferState.Offered);
+        await service.SetManifestAsync([82]);
         for (var i = 36; i <= 46; i++) await Observe(i);
-        await Assert.ThrowsAsync<InvalidOperationException>(() => service.BoardAsync());
+        await service.BoardAsync();Assert.Equal(PassengerTransferState.Boarded,service.Selected!.State);
     }
 
     [Fact] public async Task AcceptedEndpointsAndProofSurviveLaterDestinationExclusion()
@@ -232,15 +233,16 @@ public sealed class PassengerTransferTests : IDisposable
     }
 
     [Theory][InlineData("FYWB")][InlineData("FYAR")]
-    public async Task NewPassengerMissionsRespectEndpointAircraftExclusions(string excluded)
+    public async Task PassengerAirportReportsDoNotBlacklistEnabledVisionJetPolicy(string excluded)
     {
         await Setup();
         var reviews = new[] { new DestinationReview("FYWB", "Approved", "FYWB", -23, 15, "Synthetic base", Start, excluded == "FYWB" ? ["c208"] : []),
             new DestinationReview("FYAR", "Approved", "FYAR", -22.4, 15, "Synthetic destination", Start, excluded == "FYAR" ? ["c208"] : []) };
         var restricted = new PassengerTransfersService(new MemoryEconomyStateStore(), Employer, new(reviews), utcNow: () => utc);
         await restricted.RefreshAsync();
-        Assert.DoesNotContain(restricted.Transfers, x => x.Destination.Name.Contains("FYAR"));
-        if (excluded == "FYWB") Assert.Empty(restricted.Transfers);
+        Assert.Contains(restricted.Transfers, x => x.Destination.Name.Contains("FYAR"));
+        Assert.All(restricted.Transfers,t=>Assert.Contains("vision-jet",t.EligibleAircraftTypes));
+        Assert.All(restricted.Transfers,t=>Assert.DoesNotContain("h125",t.EligibleAircraftTypes));
     }
 
     [Fact] public async Task LoadedCargoRefusesPassengerBoardingAndWrongLocationCannotDisembark()

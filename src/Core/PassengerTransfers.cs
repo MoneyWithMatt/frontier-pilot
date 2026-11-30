@@ -1,7 +1,7 @@
 namespace FrontierAirportBuilder.Core;
 
 public enum PassengerEndpointKind { Airport, Platform }
-public enum PassengerTransferState { Offered, Reserved, Boarded, Delivered, Expired }
+public enum PassengerTransferState { Offered, Reserved, Boarded, Delivered, Expired, Cancelled }
 
 /// <summary>Immutable route snapshot. Platform integration is reserved, never airport-radius qualified.</summary>
 public sealed record PassengerEndpoint(string Id, string Name, double Latitude, double Longitude,
@@ -28,6 +28,7 @@ public sealed record PassengerTransfer(string Id, string EmployerId, string Play
 {
     public decimal? ContractPayment {get;init;}
     public Guid? IndependentAirframeId {get;init;}
+    public DateTimeOffset? CancelledUtc {get;init;}
     public string Route => Origin.Name + " → " + Destination.Name;
     public string People => $"{PassengerCount} passenger(s) · {Purpose ?? "legacy specialist transfer"}";
     public string Status => State == PassengerTransferState.Boarded ? Flight?.DeliveryProof is null ? "Aboard / flight in progress" : "Ready to disembark" : State.ToString();
@@ -45,6 +46,12 @@ public sealed record PassengerTransfer(string Id, string EmployerId, string Play
             EligibleAircraftTypes is null || EligibleAircraftTypes.Length == 0 || EligibleAircraftTypes.Distinct().Count() != EligibleAircraftTypes.Length)
             throw new InvalidDataException("Passenger transfer route, count or policy is invalid. Platforms remain unavailable.");
         foreach (var type in EligibleAircraftTypes) EconomyValidation.Id(type, "passenger aircraft type");
+        if(State==PassengerTransferState.Cancelled)
+        {
+            if(CancelledUtc is null||AcceptedUtc is null||CancelledUtc<AcceptedUtc||Flight is not null||AirframeId is not null||CompletedWage is not null||BoardingAuthorization is not null)throw new InvalidDataException("Cancelled passenger reservation contains flight/payload authority.");
+            return;
+        }
+        if(CancelledUtc is not null)throw new InvalidDataException("Active passenger assignment contains cancellation data.");
         if (TransportId is not null) EconomyValidation.Id(TransportId, "passenger transport reference");
         if (Purpose is not null) EconomyValidation.Text(Purpose, "passenger mission purpose", 256);
         if (BoardingAuthorization is {} authorization)
@@ -206,4 +213,11 @@ public static class PassengerTransferKernel
 
     public static EconomyTransition Replace(EconomyWorld world, PassengerTransfer transfer) =>
         new((world with { Revision = world.Revision + 1, PassengerTransfers = world.PassengerTransfers.Select(x => x.Id == transfer.Id ? transfer : x).ToArray() }).EnsureValid(), true);
+    public static EconomyTransition CancelReservation(EconomyWorld w,string id,DateTimeOffset utc)
+    {
+        w.EnsureValid();var t=w.PassengerTransfers.Single(t=>t.Id==id);if(t.State==PassengerTransferState.Cancelled)return new(w,false);
+        if(t.State!=PassengerTransferState.Reserved||t.BoardingAuthorization is not null||t.TransportId is {} transport&&w.PassengerTransports.Single(x=>x.Id==transport).Payload is not null)
+            throw new InvalidOperationException("Only an unboarded reservation without a physical loading/recovery intent can be cancelled. Resolve physical passenger custody first.");
+        return Replace(w,t with {State=PassengerTransferState.Cancelled,CancelledUtc=utc});
+    }
 }

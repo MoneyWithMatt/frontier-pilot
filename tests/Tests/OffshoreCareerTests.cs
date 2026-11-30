@@ -46,7 +46,7 @@ public sealed class OffshoreCareerTests : IDisposable
     }
 
     [Fact]
-    public async Task BaseAircraftExclusionBlocksOffshoreOffersAndAcceptanceWithoutChangingReservation()
+    public async Task BaseAircraftReportDoesNotBlacklistOffshoreAndPreservesExistingReservation()
     {
         var catalogue = Airports();
         var store = new LocalEconomyStateStore(Path.Combine(root, "economy-state.json"));
@@ -58,32 +58,34 @@ public sealed class OffshoreCareerTests : IDisposable
         var reviews = new DestinationReviewStore(root);
         reviews.Save(new("FYWB", "Approved", "FYWB", -23, 15, "Synthetic base restriction", Now, ["c208"]));
         var restricted = reviews.Load();
-        Assert.All(restricted.Diagnose("Offshore"), x => Assert.False(x.Enabled));
-        Assert.Contains("both origin and destination", restricted.Diagnose("Offshore").First(x => x.Identifier == "FYWE").Reason);
+        Assert.True(restricted.Diagnose("Offshore").First(x=>x.Identifier=="FYWE").Enabled);
+        Assert.Contains("pilot assessment", restricted.Diagnose("Offshore").First(x => x.Identifier == "FYWE").Reason);
         var restarted = Service(new LocalEconomyStateStore(store.StoragePath), restricted);
         var board = await restarted.LoadAsync();
-        Assert.Empty(board.Offers);
+        Assert.NotEmpty(board.Offers);
         Assert.Equal(offer.JobId, Assert.Single(board.ReservedJobs).JobId);
         var unaccepted = before.Jobs.First(x => x.State == EconomyJobState.Offered);
         restarted.SelectedAircraftTypeId = "vision-jet";
-        await Assert.ThrowsAsync<InvalidOperationException>(() => restarted.AcceptAsync(unaccepted.Id));
+        await restarted.AcceptAsync(unaccepted.Id);
         var after = (await store.LoadAsync())!;
-        Assert.Equal(before.Shipments, after.Shipments);
+        Assert.All(before.Shipments,s=>Assert.Equal(s,after.Shipments.Single(a=>a.Id==s.Id)));
+        Assert.Equal(before.Shipments.Count+1,after.Shipments.Count);
         Assert.Equal(before.FinancialLedger, after.FinancialLedger);
-        Assert.Equal(before.Inventories, after.Inventories);
+        var acceptedRequirement=before.Requirements.Single(r=>r.Id==unaccepted.RequirementId);
+        Assert.Equal(before.Inventories.Single(i=>i.LocationId==acceptedRequirement.OriginLocationId&&i.ResourceId==acceptedRequirement.ResourceId).AvailableQuantity-acceptedRequirement.Quantity,after.Inventories.Single(i=>i.LocationId==acceptedRequirement.OriginLocationId&&i.ResourceId==acceptedRequirement.ResourceId).AvailableQuantity);
     }
 
     [Fact]
-    public void EndpointRestrictionsRequireOneCommonEnabledCompanyType()
+    public void AirportAircraftReportsDoNotRemoveGenuinelyEnabledCompanyTypes()
     {
         var safari = CareerCatalogue.Employers.Single(x => x.Category == "Safari");
         var catalogue = new EmployerDestinationCatalogue([Review("FYWE", "bonanza", "pa28"), Review("FYNG", "pa28", "savage-cub")]);
         var destination = catalogue.Diagnose("Safari").Single(x => x.Identifier == "FYNG");
         Assert.True(destination.Enabled);
-        Assert.Equal("pa28", Assert.Single(CompanyAircraft.Choices(safari, destination, 20)).Id);
-        Assert.Equal("pa28", Assert.Single(CompanyAircraft.Choices(safari, destination, 50)).Id);
+        Assert.Equal(safari.Fleet.Order(),CompanyAircraft.Choices(safari,destination,20).Select(t=>t.Id).Order());
+        Assert.Equal(CompanyAircraft.Choices(safari,destination,20),CompanyAircraft.Choices(safari,destination,50));
         var disjoint = new EmployerDestinationCatalogue([Review("FYWE", "bonanza"), Review("FYNG", "pa28")]);
-        Assert.False(disjoint.Diagnose("Safari").Single(x => x.Identifier == "FYNG").Enabled);
+        Assert.True(disjoint.Diagnose("Safari").Single(x => x.Identifier == "FYNG").Enabled);
         var offshore = new EmployerDestinationCatalogue([Review("FYWB", "vision-jet")]);
         Assert.All(offshore.Diagnose("Offshore").Where(x => x.Enabled), x =>
             Assert.Equal("vision-jet", Assert.Single(CompanyAircraft.Choices(Employer, x, 20)).Id));

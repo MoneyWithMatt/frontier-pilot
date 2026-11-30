@@ -13,6 +13,7 @@
    <TextBlock Text="{Binding SelectedTransfer.AircraftTypeId, StringFormat='Assigned aircraft type: {0}'}"/>
    <WrapPanel><ComboBox x:Name="PassengerAircraft" ItemsSource="{Binding AircraftChoices}" SelectedItem="{Binding SelectedAircraft, Mode=TwoWay}" MinWidth="180"><ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Name}"/></DataTemplate></ComboBox.ItemTemplate></ComboBox>
     <Button x:Name="AcceptTransfer" Content="Reserve transfer" Command="{Binding AcceptCommand}"/>
+    <Button Content="Cancel unboarded reservation" Command="{Binding CancelReservationCommand}"/>
     <Button x:Name="BoardPassengers" Content="Board / retry physical loading" Command="{Binding BoardCommand}"/>
     <Button x:Name="DisembarkPassengers" Content="Disembark and complete" Command="{Binding DisembarkCommand}"/>
    </WrapPanel>

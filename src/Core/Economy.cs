@@ -6,7 +6,7 @@ namespace FrontierAirportBuilder.Core;
 
 public enum EconomicOwnerKind { System, Player }
 public enum EconomicLocationKind { Gateway, Mine, Community, Lodge, OperationSite }
-public enum EconomicLocationStatus { PrototypeOnly, ResearchCandidate, MsfsVerified, ActiveCustomer, DormantCandidate, ActiveOperation }
+public enum EconomicLocationStatus { PrototypeOnly, ResearchCandidate, MsfsVerified, ActiveCustomer, DormantCandidate, ActiveOperation, ExploratoryAirport }
 public enum TransportRequirementState { Open, Reserved, Fulfilled, Cancelled }
 public enum EconomyJobState { Offered, Accepted, RoadInTransit, Completed, Cancelled, Forfeited, Expired }
 public enum ShipmentState { Available, Reserved, InTransit, Delivered, Consumed, Sold, Cancelled, Loaded, Forfeited }
@@ -39,6 +39,7 @@ public sealed record EconomyJob(string Id, string RequirementId, string Employer
     public DateTimeOffset? CancelledUtc { get; init; }
     public string? CancellationReason { get; init; }
     public DateTimeOffset? OfferedUtc { get; init; }
+    public CargoCancellationReceipt? CargoCancellation { get; init; }
     public DateTimeOffset? ExpiresUtc { get; init; }
 }
 public sealed record Shipment(string Id, string JobId, string ResourceId, decimal Quantity, string OriginLocationId,
@@ -103,6 +104,7 @@ public sealed record EconomyWorld(string Id, int Revision, IReadOnlyList<Economi
     public IReadOnlyList<Guid> LegacyAirportIds {get;init;}=[];
     public IReadOnlyList<AirportDevelopment> AirportDevelopments {get;init;}=[];
     public IReadOnlyList<ConstructionOrder> ConstructionOrders {get;init;}=[];
+    public IReadOnlyList<CompanyOfferRefreshReceipt> CompanyOfferRefreshes {get;init;}=[];
     public IReadOnlyList<PlayerCompany> PlayerCompanies { get; init; } = [];
     public IReadOnlyList<CompanyRoute> CompanyRoutes { get; init; } = [];
     public IReadOnlyList<CompanyService> CompanyServices { get; init; } = [];
@@ -316,6 +318,7 @@ public sealed record EconomyWorld(string Id, int Revision, IReadOnlyList<Economi
         OffshoreMissionKernel.Validate(this);
         AircraftMarketKernel.Validate(this);
         PlayerCompanyKernel.Validate(this);
+        CompanyOfferRefresh.Validate(this);
         AirportDevelopmentKernel.Validate(this);
         foreach (var x in FinancialLedger)
         {
@@ -446,7 +449,8 @@ public sealed record EconomyWorld(string Id, int Revision, IReadOnlyList<Economi
                 payments[0].CurrencyCode != requirement.CurrencyCode || payments[0].OccurredUtc != job.CompletedUtc)) || shipment.DeliveredUtc != job.CompletedUtc)
                 throw new InvalidDataException("Completed job cargo and payment records are inconsistent.");
         }
-        foreach (var job in Jobs.Where(x => x.State == EconomyJobState.Cancelled && !LogisticsContracts.Any(c => c.JobId == x.Id)))
+        CargoCancellationKernel.Validate(this);
+        foreach (var job in Jobs.Where(x => x.State == EconomyJobState.Cancelled && x.CargoCancellation is null && !LogisticsContracts.Any(c => c.JobId == x.Id)))
         {
             var shipment = shipments[job.ShipmentId];
             var release = InventoryLedger.Where(x => x.Kind == InventoryTransactionKind.ShipmentReservationReleased && x.JobId == job.Id).ToArray();
@@ -628,7 +632,7 @@ public static class EconomyKernel
             kind = ShipmentCargoTransferKind.LoadedToAircraft;
             details = $"{quantity:0.###} kg loaded from reserved origin cargo after verified simulator read-back.";
         }
-        else if (atOrigin && shipment.State != ShipmentState.InTransit)
+        else if (atOrigin && (shipment.State != ShipmentState.InTransit || physicalIntent is not null))
         {
             kind = ShipmentCargoTransferKind.UnloadedAtOrigin;
             details = $"{quantity:0.###} kg unloaded back into the shipment's reserved origin cargo after verified simulator read-back.";
@@ -672,7 +676,8 @@ public static class EconomyKernel
             details = $"{quantity:0.###} kg physically unloaded at an invalid location; the complete active shipment was forfeited without payment.";
         }
 
-        var nextState = kind == ShipmentCargoTransferKind.UnloadedAndForfeited ? ShipmentState.Forfeited :
+        var nextState = kind == ShipmentCargoTransferKind.UnloadedAtOrigin ? shipment.DeliveredQuantity>0 ? ShipmentState.InTransit : supplied.DesiredLoadedQuantity>0 ? ShipmentState.Loaded : ShipmentState.Reserved :
+            kind == ShipmentCargoTransferKind.UnloadedAndForfeited ? ShipmentState.Forfeited :
             shipment.State == ShipmentState.InTransit ? ShipmentState.InTransit : supplied.DesiredLoadedQuantity > 0 ? ShipmentState.Loaded : ShipmentState.Reserved;
         string? currentLocation = nextState switch { ShipmentState.Reserved or ShipmentState.Loaded => shipment.OriginLocationId,
             ShipmentState.InTransit => null, ShipmentState.Forfeited => supplied.CurrentLocationId, _ => shipment.CurrentLocationId };

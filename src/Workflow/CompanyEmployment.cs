@@ -19,9 +19,7 @@ public static class CompanyAircraft
         return bindings.SingleOrDefault(x=>x.Title==identity.Title&&x.Model==identity.Type)?.AircraftTypeId;
     }
     public static IReadOnlyList<CompanyAircraftType> Choices(CareerEmployer employer,DestinationDiagnostic destination,decimal kilograms)=>
-        Types.Where(x=>x.Enabled&&employer.Fleet.Contains(x.Id)&&
-            (destination.OriginCompatibleAircraft.Length==0||destination.OriginCompatibleAircraft.Contains(x.Id))&&
-            (destination.CompatibleAircraft.Length==0||destination.CompatibleAircraft.Contains(x.Id))).ToArray();
+        Types.Where(x=>x.Enabled&&employer.Fleet.Contains(x.Id)).ToArray();
     public static string? CheckDispatch(FlightAircraftIdentity identity,IReadOnlyList<CargoJobDisplay> jobs,IEnumerable<AircraftTypeBinding> bindings)
     {
         var required=jobs.Where(x=>x.CompanyAircraftTypeId is not null).Select(x=>x.CompanyAircraftTypeId).Distinct().ToArray();

@@ -89,6 +89,13 @@ public static class PlayerCompanyKernel
         }
         return changed?new((w with {Revision=original+1}).EnsureValid(),true):new(w,false);
     }
+    public static EconomyTransition AttachOperation(EconomyWorld w,string operation,string company)
+    {
+        w.EnsureValid();var c=Owned(w,company);var op=w.Operations.Single(o=>o.Id==operation);
+        if(c.Kind!=PlayerCompanyKind.ResourceOperator||c.OwnerId!=op.OwnerId)throw new InvalidOperationException("Only the same player's resource company can operate this business.");
+        if(op.CompanyId==company)return new(w,false);
+        return new((w with {Revision=w.Revision+1,Operations=w.Operations.Select(o=>o.Id==operation?o with {CompanyId=company}:o).ToArray()}).EnsureValid(),true);
+    }
     public static EconomyWorld EnsureAccount(EconomyWorld w,string id,string name,EconomicOwnerKind kind)=>w.Businesses.Any(b=>b.Id==id)?w:w with {Businesses=w.Businesses.Append(new(id,name,kind)).ToArray()};
     internal static EconomyWorld Entry(EconomyWorld w,string id,FinancialTransactionKind kind,string evidence,string from,string to,decimal amount,DateTimeOffset utc)
     {
@@ -99,6 +106,9 @@ public static class PlayerCompanyKernel
     public static void Validate(EconomyWorld w)
     {
         EconomyValidation.Collection(w.PlayerCompanies,"player companies");EconomyValidation.Unique(w.PlayerCompanies.Select(c=>c.Id),"player company");
+        EconomyValidation.Collection(w.CompanyRoutes,"company routes");EconomyValidation.Collection(w.CompanyServices,"company services");EconomyValidation.Collection(w.RegisteredAirports,"declared airports");
+        EconomyValidation.Unique(w.RegisteredAirports.Select(a=>a.Endpoint.Id),"declared airport");
+        foreach(var a in w.RegisteredAirports){a.Endpoint.EnsureValid();if(a.RegisteredUtc==default||!w.Locations.Any(l=>l.Id==a.Endpoint.Id))throw new InvalidDataException("Declared airport registry is inconsistent.");}
         EconomyValidation.Unique(w.CompanyRoutes.Select(r=>r.Id),"company route");EconomyValidation.Unique(w.CompanyServices.Select(s=>s.JobId),"company service");
         foreach(var c in w.PlayerCompanies)
         {
@@ -106,8 +116,11 @@ public static class PlayerCompanyKernel
             if(!Enum.IsDefined(c.Kind)||c.CreatedUtc==default||c.FoundingCost<0||!w.Players.Any(p=>p.Id==c.OwnerId)||!w.Businesses.Any(b=>b.Id==c.Id&&b.Owner==EconomicOwnerKind.Player)||Balance(w,c.Id)<0)
                 throw new InvalidDataException("Invalid company identity or negative company treasury.");
             if(c.FoundingCost>0&&!w.FinancialLedger.Any(t=>t.Id=="company-found-"+c.Id&&t.Amount==c.FoundingCost&&t.FromEntityId==c.OwnerId&&t.ToEntityId==Registry&&t.Kind==FinancialTransactionKind.CompanyFounding))throw new InvalidDataException("Company founding receipt missing.");
-            if(c.LegacyOperationId is {} op&&!w.Operations.Any(o=>o.Id==op&&o.CompanyId==c.Id&&o.OwnerId==c.OwnerId))throw new InvalidDataException("Legacy operation migration is inconsistent.");
+            if(c.LegacyOperationId is {} op&&!w.Operations.Any(o=>o.Id==op&&o.OwnerId==c.OwnerId))throw new InvalidDataException("Legacy operation migration is inconsistent.");
+            if(PlayerLogisticsKernel.AvailableFunds(w,c.Id,EmployedCargoPrototype.Currency)<0)throw new InvalidDataException("Company commitments exceed unreserved treasury funds.");
         }
+        foreach(var op in w.Operations.Where(o=>o.CompanyId is not null))
+            if(!w.PlayerCompanies.Any(c=>c.Id==op.CompanyId&&c.OwnerId==op.OwnerId&&c.Kind==PlayerCompanyKind.ResourceOperator))throw new InvalidDataException("Operation treasury authority is inconsistent.");
         foreach(var route in w.CompanyRoutes){Owned(w,route.CompanyId);route.Origin.EnsureValid();route.Destination.EnsureValid();if(route.CreatedUtc==default||route.Origin.Id==route.Destination.Id)throw new InvalidDataException("Invalid company route.");}
         foreach(var s in w.CompanyServices)
         {
