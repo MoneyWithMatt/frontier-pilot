@@ -22,6 +22,8 @@ internal static partial class Program
         Check(vm.Companies[0].Balance==1000&&service.World!.Players.Single().CachedBalance==18650,"Founding fee and initial capital use separate audited ledger accounts");
         Descendants<Button>(panel).Single(b=>b.Content?.ToString()=="Deposit personal funds").Command.Execute(null);Pump();Check(vm.Companies.Single().Balance==1500,"Actual capital deposit command updates company balance");
         Check(Descendants<ComboBox>(panel).Single(c=>ReferenceEquals(c.ItemsSource,vm.Companies)).SelectedItem is CompanyDisplay selectedCompany && selectedCompany.Id==vm.SelectedCompanyId,"Company selector retains the visible selected account after capital refresh");
+        host.UpdateLayout(); await Task.Delay(120); Pump(); host.UpdateLayout();
+        Save(host,Path.Combine(folder,"alpha-companies-render-check.png"));
         Check(Descendants<TextBlock>(Descendants<ComboBox>(panel).Single(c=>ReferenceEquals(c.ItemsSource,vm.Companies))).Any(t=>t.Text=="Smoke Airways"),"Selected company name is visibly rendered in the collapsed selector");
         Save(host,Path.Combine(folder,"alpha-companies.png"));
         var tabs=Descendants<TabControl>(panel).Single();tabs.SelectedIndex=1;Pump();
@@ -33,6 +35,8 @@ internal static partial class Program
         ground.Command.Execute(null);utc=utc.AddMinutes(3);await vm.RefreshAsync();
         Descendants<Button>(panel).Single(b=>b.Content?.ToString()=="Complete economic construction").Command.Execute(null);Pump();Check(service.World!.AirportDevelopments.Single().CompletedUtc is not null,"Actual completion command consumes all material stock");
         Check(Descendants<ComboBox>(panel).Single(c=>ReferenceEquals(c.ItemsSource,vm.Developments)).SelectedItem is DevelopmentDisplay selectedDevelopment && selectedDevelopment.Id==vm.SelectedDevelopmentId,"Construction selector retains its selected project after completion");
+        host.UpdateLayout(); await Task.Delay(120); Pump(); host.UpdateLayout();
+        Save(host,Path.Combine(folder,"alpha-construction-render-check.png"));
         Check(Descendants<TextBlock>(Descendants<ComboBox>(panel).Single(c=>ReferenceEquals(c.ItemsSource,vm.Developments))).Any(t=>t.Text=="Enterprise smoke strip"),"Selected development name is visibly rendered in the collapsed selector");
         Save(host,Path.Combine(folder,"alpha-construction.png"));host.Close();
 
