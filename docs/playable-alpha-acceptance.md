@@ -1,51 +1,83 @@
-# Playable alpha implementation and acceptance checkpoint
+# Playable alpha 0.2 — integrated acceptance report
 
-## Verified candidate — run114
+## Current outcome
 
-[Windows CI114](https://github.com/MoneyWithMatt/frontier-pilot/actions/runs/46390890994) **PASSED** on runtime head `1c374cbeee97f29ce5e98d338a9ad2b3ce8c8f0c`, clean tested merge `d155a20679e043e53185b8efb90f595300fd9ae4`: **979 passed / 0 failed / 0 skipped**, SDK8.0.424, zero Release warnings/errors, nine verification guards, both WPF smoke programs, CLI historical review, packaging and all uploads. Exact hosted commands are `scripts/Invoke-Verification.ps1 -Stage BuildTest -DotnetPath dotnet`, `pwsh -NoProfile -File scripts/Test-VerificationGuards.ps1`, then `-Stage Smoke` and `-Stage Package` with `-DotnetPath dotnet`.
+The continuation on `codex/playable-alpha`, [draft PR11](https://github.com/MoneyWithMatt/frontier-pilot/pull/11), connects personal/company money, company aircraft, airlines over funded demand, independent physical passenger handling, observation contracts and staged airport construction to the existing cargo/economy/scenery systems. The full progression has automated synthetic acceptance. Live simulator acceptance of this combined candidate remains pending; this report does not certify native aircraft configurations or passenger visuals.
 
-[Download Windows candidate](https://github.com/MoneyWithMatt/frontier-pilot/actions/runs/46390890994/artifacts/15364455219), 113,426,792-byte ZIP, SHA256 `0b3feb46ace0e2cdc6dcc5740f4efca4971286dd95f3db3707224e22d34f67de`; expires2026-12-07. Extract the bundle; application is `application/FrontierPilot.exe`. Downloaded archive and all11internal file hashes independently matched. Executable SHA256 `99e809fd18dcec63230d1f6bc6a8c56f1572e3cbdcff0c0d274d82fcd5a145c4`. Build manifest/receipts identify the clean merge and say simulator verification not performed. No executable run, installation or local distribution replacement.
+Runtime checkpoint: `d16cf60` (2026-11-30). Local complete Release check: 1,014 passed, 0 failed, 0 skipped; zero build warnings/errors. Hosted final run, artifact, screenshots and retention receipts are recorded below when verified. No newly modified executable, WPF program, Package Tool or simulator was run locally.
 
-[Diagnostics15364170792](https://github.com/MoneyWithMatt/frontier-pilot/actions/runs/46390890994/artifacts/15364170792), ZIP SHA256 `1629b2f381a277aa35801e99b67a31a774e3de96dcd304fdf8c6d4f545980184`, independently matched. TRX confirms979 executed/passed and zero failed/notExecuted; regression/smoke/package receipts clean and matching. Both WPF stderr files empty. Actual market selection/acquisition/return, Freelance enable/revoke and dealer ownership checks passed. Rendered [market](../evidence/playable-alpha/market.png) and [freelance](../evidence/playable-alpha/freelance.png) screenshots reviewed: legible agreement, source labels and contextual guidance; grids retain horizontal scrolling. Screenshots use a synthetic $100 deposit fixture; production remains $600.
+## Implemented behavior
 
-This is a verified **partial progression candidate**. The full requested milestone and live acceptance remain incomplete, as listed below. Later documentation-only commits do not change this tested runtime.
+- Existing four careers/employer fleets and wages remain; new Safari wages additionally carry a configurable 10% tip, once per salary receipt. Old salary history has no retroactive tips.
+- Persistent market/personal purchase/hourly rental behavior remains. Player-company purchases debit the selected company account; company ownership and personal operational access remain distinct. Cargo, passengers and observation retain aircraft commitments through completion/recovery.
+- Independent Cargo, Passengers and Observation tabs use the existing mission lifecycle, physical payload/identity guards, flight tracker and completion boundaries. Employment and fixed contract compensation are mutually exclusive. Independent passenger requests are available across careers, subject to genuine type/station configuration support. Native platform operations remain disabled.
+- Named Airline and ResourceOperator companies have separate ledger treasuries, recorded deposits/withdrawals, company fleet purchase/projection and existing prospecting-operation assignment. Existing airports and declared worldwide locations can be bases without player airport ownership.
+- Airlines publish existing available cargo/passenger requirements, not newly invented route customers. Customer gross is allocated to carrier revenue, with the agreed pilot expense released atomically. Finite company-funded personnel/guest requests reserve their own budget. Internal self-service moves cash between accounts; it does not add external profit.
+- Prospecting retains rations consumption, minerals production, UTC ticks and the existing funded import/export contracts. Company-linked operations use that company's money for new orders. Existing old contracts retain their original payer and receipts.
+- Saved surveyed airport plans receive immutable, scale/surface-sensitive construction quotes. Funding, partial material stock, airborne delivery jobs, timed ground transport, resource consumption and later expansion phases persist. Ground delivery breaks the unfinished-runway dependency. Only matching completed plans can compile new runways; prior saved airports are grandfathered. Economic completion is distinct from compiled/installed scenery.
+- Cancellation/recovery from the existing cargo-cancellation branch was selectively reused, including confirmed cancellation, committed-load recovery and its fresh fuel recheck. Existing payload/evidence/authority guards remain. Other branches and PRs remain unmerged.
 
-## Delivered slice
+## Automated gameplay acceptance
 
-Built on `origin/codex/offshore-missions` (`d5d4f23`), preserving the combined unmerged shared-passenger, employer-fleet, multi-stop cargo, guided loading and Offshore implementation. Review found open PRs #3–#10; none was merged or altered. `master` remains `d5ff516`. Original `.local-evidence/` is untracked and preserved.
+`CompleteAlphaJourneyTests.CareerToPhysicalFreelanceConstructionResourceCompanyAirlineAndRestart` runs production services with isolated synthetic simulator adapters and temporary stores:
 
-Added a persistent generated new/used/hourly-rental market using the existing type catalogue, atomic acquisition/financial entries, independent GUID access, idempotent physical-fleet projection, cumulative rental billing/refunds/debt, visible gated Freelance navigation, existing-demand providers, per-job compensation/planning and shared existing dispatch/loading/proof. Player-operation logistics remain funded by existing reservations and cargo value accounting. Founding now checks unreserved rather than total cash. Completed historical legacy attempts cannot be rewritten by later flights with coincident batch timestamps.
+| Journey | Observed assertion |
+|---|---|
+| New save/career/wages | CareerStore profile, no private plane, tracker-qualified two-hour Missionary flight pays $800 |
+| Rental and independent cargo | Production market rental/access; real CargoJourney prepare/apply/retained readback, route proof and unload; one reward |
+| Independent passengers | Production reserve/manifest/physical board/readback/tracker/disembark; contract receipt, no wage, duplicate disembark inert |
+| Rental settlement and purchase | Synthetic 120-second fleet counter accrues $6 at Caravan rate; return preserves history; used C152 purchased by 20 employment hours |
+| Survey and construction | Dry-run BuilderViewModel capture, runway/lodge placement and saved plan; fund quote; compilation refused before construction |
+| Materials | Personally flown air order with partial physical unload, ground remainder after synthetic UTC advance, stock consumed once; construction gate then passes |
+| Resource company | GuardedAvatarSitePresence with explicit synthetic synchronized avatar, camp founding, named company/operation assignment, production, funded rations import personally flown; correct stock and $102.50 company expense |
+| Airline | Resource company pays real $250 crew journey; airline route/service pays pilot $200 and retains $50 margin, customer loses $250 |
+| Persistence | Reopen versioned local economy and career stores; exact ledger, company/services, aircraft and completed project retained |
 
-Economy schema 15 adds default-empty `AircraftListings` and `IndependentAircraft`, optional job `IndependentAirframeId` and appended financial kinds. Old saves retain their balances/history. Fleet stays schema 2. New market identities are projected by exact GUID; existing records must match owner/type or writes fail. No legacy identity is adopted, no native setter added.
+This is not a fully automated native MSFS session or a single UI click-through of every step. Synthetic adapters supply positions, payload profiles/readback and clocks. The construction CargoJourney test deliberately uses the common synthetic payload adapter while selecting a C152 GUID; it does not qualify C152 native stations. Rental exposure is injected rather than measured by native SimConnect. Survey is dry-run; compilation/install are tested separately in existing dry-run/WPF workflows. No new avatar or SDK qualification is inferred.
 
-## Automated acceptance
+`PlayableAlphaTests` retains four career origins, two-hour wages, cross-career demand, C152/PA28/Caravan/Vision Jet categories, market/access, rental billing/debt/refund and persistence. `EnterpriseReliabilityTests` adds capital conservation/idempotence, insufficient/reserved funds, company purchases, route-without-demand, backed passenger budgets, salary/gross fee refusal, partial/interrupted construction, expansion and legacy camp migration. Existing cargo/passenger/offshore suites retain interrupted flight, partial writes, readback conflicts, cancellation, restart, identity changes and duplicate settlement coverage. New Offshore tests check independent fixed payment, separation from employment monitor and rental commitment through settlement.
 
-`PlayableAlphaTests` uses synthetic flight observations through the real tracker, existing economy transitions and temporary stores. Four starting careers prove two-hour wages, a $600 rental, independent access without resignation, dealer ownership and duplicate acquisition protection; categories include C152, PA-28, Caravan and Vision Jet. The longer Missionary/C152 journey earns a rental at two hours, completes a freelance cargo contract, bills/replays rental time, returns it, earns more salaried funds, purchases the default $6,500 used aircraft, founds a synthetic airport-linked camp, consumes resources, posts and personally flies a funded import, then reopens the economy with inventory, net cost and history intact.
+## Exact local verification and preserved failures
 
-Boundaries: the new journey uses the tracker's existing simulated-load test interface. Existing CargoJourney and passenger suites cover synthetic physical readback separately. The candidate does **not yet have one automated 17-step scenario driving new-career UI, native physical payload, real saved-airport construction and all business categories together**. Site presence/candidate in the new domain test is explicitly synthetic. Rental exposure is supplied as a synthetic observed counter; actual native time/pause qualification remains separate. No live acceptance is inferred.
+PowerShell 7, pinned .NET SDK 8.0.424. Entry point configures `.tools/home` and `.tools/nuget`:
 
-Local checks (SDK 8.0.424, Release, `d5d4f23` plus dirty implementation):
+```powershell
+./scripts/Invoke-Verification.ps1 -Stage BuildTest -OutputDirectory .ci-output-alpha-complete-07
+```
 
-- `./scripts/Invoke-Verification.ps1 -Stage BuildTest -OutputDirectory .ci-output-alpha-02`: 970 passed, 0 failed/skipped; zero build warnings/errors.
-- Same command, output `.ci-output-alpha-03`: 970/0/0 after UI integration.
-- Same command, output `.ci-output-alpha-04`: 977/0/0, zero warnings/errors.
-- Focused command: `.tools/dotnet/dotnet.exe test tests/Tests/FrontierAirportBuilder.Tests.csproj -c Release --filter FullyQualifiedName~PlayableAlphaTests --logger 'trx;LogFileName=alpha.trx' --results-directory .ci-output-alpha-focused-05`, with `DOTNET_CLI_HOME=.tools/home`, `NUGET_PACKAGES=.tools/nuget`: 7/0/0.
-- Earlier focused failures are retained in `.ci-output-alpha-focused` and `-02` through `-04`: invalid billing ID separator (fixed), missing/different replay evidence in the fixture (corrected to persisted receipt), real/test clock mismatch (injectable market clock), and terminal attempt included in a later batch (runtime protection fixed). No assertion weakened or skipped.
-- Initial sandbox build/restore failed without useful diagnostics; elevated verification above succeeded. No local WPF or published executable was run.
+Source was the implementation committed as `d16cf60`: 1,014 / 0 / 0, Release, zero warnings/errors. `.ci-output-alpha-complete-05` had 1,012 / 0 / 0; `-06` 1,013 / 0 / 0 before additional independent-observation isolation coverage. Focused observation run `-02`: 28 / 0 / 0; initial `-01` rejected an invalid zero-hourly-rate test listing, corrected to a valid positive rate. Earlier continuation failures and fixes remain in ignored local logs and the handoff: Safari tip expectations, reused fuel recovery fixture, missing construction supply stock and revised pilot-responsibility airport policy. Missing/moved/ambiguous endpoint, identity/station/readback/proof assertions remain enforced. No tests skipped to obtain success.
 
-At the initial local checkpoint, hosted checks were pending; the final run114 results above supersede that pending status. New hosted WPF coverage drives actual market selection/acquisition/return controls, disabled/enabled Freelance state and synthetic dealer-owned fleet projection.
+Hosted [run116](https://github.com/MoneyWithMatt/frontier-pilot/actions/runs/46402892257) on runtime `2720463` passed 1,012 regression tests and guards, then failed new SiteUiSmoke because its fixture used `Single()` on a legitimate mixed-source passenger board. The selector now identifies its company request; failure diagnostics retained as artifact15371111767 (SHA256 `1e35e1d33811989f31c891b3f29ac8f5cdbf75f709ecc23720c5a4e58c77e015`). LoadingWpfSmoke passed. Packaging was correctly skipped; this failed run is not a release candidate.
 
-Follow-up `.ci-output-alpha-focused-07` on `602b4db` plus source changes: **9 passed / 0 failed / 0 skipped**, including concurrent acquisition through separate durable stores, physical-fleet counter billing through restart, exact refund/revocation and cross-career freelance access by stable source-company ID. `-06` retains the initial category-versus-company-brand fixture mismatch. Regional jobs now identify their original career company explicitly. Draft [PR11](https://github.com/MoneyWithMatt/frontier-pilot/pull/11) exists; hosted [run112](https://github.com/MoneyWithMatt/frontier-pilot/actions/runs/46390201226) on head `602b4db53c4a7561f6865ebd8b738dad4a46484f`, merge `4c529c732d7955c3668cd757f15ac5eea21c2bc2`, is pending at this checkpoint.
+## Persistence and financial authority
 
-## Remaining milestone work, in priority order
+Economy schema19 appends companies, routes, service allocations, declared airports, construction enrollment/projects/orders and financial/inventory receipt kinds. Schema17/18 cancellation/refresh fields from relevant branch work remain understood. Defaults retain prior saves; corrupt/future documents are preserved/refused. Fleet stays schema2, career schema3. No private configuration or generated distribution is committed.
 
-Hosted run112 passed 977/0/0, clean Release build and nine verification guards, then failed the existing employer Fleet WPF assertion because the new overview removed the explicit `Company property` label. Diagnostics artifact15364025017 was downloaded without execution; ZIP SHA256 `51890529cffc9b04589442d8f3a31c506596854403f6cd08d94502566bff1f13` matched. The employer label was restored while retaining separate personal/rental labels; no assertion weakened. The failed run produced no development build. Final fixed-source hosted checks remain required.
+Ledger remains authoritative. No separate mutable company balance cache. Existing camps migrate to zero-opening company accounts without copying personal money or rewriting old inventory/jobs/receipts. Purchases, reservations, service allocation, transport payment and construction stock use the existing atomic economy revision. Physical/fleet projection remains a separate idempotent recovery boundary. Company money cannot spend reserved passenger/logistics/construction budgets. Old unassigned legacy title/model telemetry is never inferred into a physical GUID.
 
-1. One production-path acceptance test tying career creation, physical cargo payload, aircraft time billing, actual saved-airport development, owned business and restart together; qualify the exact supported live aircraft and time fields.
-2. Generic company/airline establishment, funded passenger/cargo route demand, distinct company treasuries and operational access to company-owned aircraft. The playable business in this slice is the existing Prospecting Camp; it shares the personal treasury.
-3. Freelance passenger/safari/medical/industrial/Offshore observation adapters using shared passengers and mission policy. Existing career-specific jobs remain available through their current screens. Unqualified platforms/H125 and unknown passenger configurations remain disabled.
-4. Integrate runway development quotes/material requirements with persisted construction. Builder/scenery and operation founding work retain their previous authority but runway plans are not yet financially costed.
-5. Improve the airport/aircraft compatibility presentation and contextual navigation. Listings expose type IDs rather than a comprehensive variant catalogue; passenger seats and installation are unknown unless separately evidenced. No installation inference or airport suitability prohibition added.
-6. Playtest prices, small job quantities, rental rates, production cadence and progression; Safari tips, broader resource trading and company operating costs remain unfinished.
+## Balancing assumptions
 
-This is a reviewable alpha-progression candidate, **not completion of Matt's full playable-alpha request**. Compilation, synthetic tests, WPF screenshots and packaging do not confer MSFS gameplay acceptance.
+Central policy records: `AircraftMarketPolicy`, `EnterprisePolicy`, `AirportConstructionPolicy`; regional price formulas remain in the existing demand providers. No configuration/database editing is required for normal play. Rebalancing is a developer policy change, not a claim of real-world valuation.
+
+| Career | Wage including initial tip policy | $600 first deposit | $6,500 used plane, wage-only | Plane + basic strip + company fee, wage-only |
+|---|---:|---:|---:|---:|
+| Missionary | $400/h | 1.50h | 16.25h | 24.23h |
+| Safari | $440/h | 1.36h | 14.77h | 22.02h |
+| Industrial | $650/h | 0.92h | 10.00h | 14.91h |
+| Offshore | $800/h | 0.75h | 8.13h | 12.11h |
+
+Final column uses $2,840 for a 200×20 dirt strip including ground materials plus $350 founding, before company working capital/rental expenses and excluding independent earnings. Some higher-paying careers reach targets earlier; provisional targets are guidance, not artificial locks. A one-hour $400 cargo contract in the $90/h entry rental nets $310 before other actual costs; review selected-aircraft estimates. Airline revenue comes only from funded requests. Basic materials scale with footprint/paving and building/parking count; expansion quotes full replacement layout. Production fixtures remain explicitly game-scale. Extended-duration human enjoyment/balance has not been demonstrated by accelerated tests.
+
+## Limitations and next priorities
+
+1. Exact-candidate live playtest: native rental time, current cargo UI/recovery, qualified independent passengers, company settlement and scenery installation. Use [manual checklist](playable-alpha-msfs-checklist.md). No combined live acceptance yet.
+2. Observe extended play and tune progression/net margins across all four careers. Current construction/production and tip values are initial fixtures; high-wage careers advance faster.
+3. Improve demand browsing/service history and resource-operation labels. Worldwide declared coordinates remain manual/unverified; no automatic global traffic generation. Construction expansion is a replacement quote, not a detailed engineering delta. Material purchase is not refunded by cancelling its transport; ground orders complete at ETA and have no cancellation UI.
+4. Add deliberate service/route retirement and more guided physical-intent recovery. Unstarted observation acceptance currently requires completing its assignment before releasing the airframe; no new observation cancellation flow. Passenger cancellation only precedes boarding/payload intent.
+5. Qualify additional aircraft station profiles and platform operations empirically. H125, helicopter platform personnel/cargo, mixed native passenger/cargo cases, visible passenger models, native failures/maintenance facilities and spawning remain unavailable unless separately documented/qualified. Observation is a patrol, not instrumented industrial surveying. No AI pilots, automation, advanced airline scheduling or multiplayer.
+
+These are release/playtesting boundaries, not assertions that unsupported simulator capabilities now work. Application implementation and synthetic acceptance are complete for the described initial loop; final live acceptance remains explicitly open.
+
+## Earlier checkpoint
+
+The initial cargo-only candidate at `1c374cb` passed [run114](https://github.com/MoneyWithMatt/frontier-pilot/actions/runs/46390890994), 979/0/0, both WPF programs/guards/package. Its evidence remains in Git history and the handoff. This report supersedes its missing company/passenger/construction implementation list without superseding simulator safeguards or prior empirical limitations.

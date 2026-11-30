@@ -90,3 +90,9 @@ For an explicitly requested local distribution, the existing `scripts/Publish-De
 ## Failure reporting
 
 Report command, exact commit/dirty status, runner/SDK, test totals, failures/skips, TRX/log location and evidence level. Distinguish infrastructure blockage from assertions. Never infer live MSFS acceptance from synthetic tests, UI screenshots or a successful publish. Never invoke `App build`, Package Tool or install scripts to make ordinary CI pass.
+
+## Integrated playable alpha 0.2
+
+`CompleteAlphaJourneyTests` drives career creation, wages, rental, CargoJourney physical readback/proof, independent passenger boarding/disembarkation, used purchase, Builder dry-run saved survey, partial airborne/ground construction supplies, completed project, resource company import, funded airline service and local-store reopen. It uses isolated synthetic simulator/profile/clock data; it does not qualify native C152/Caravan stations or native rental time. `EnterpriseReliabilityTests` covers conserved capital, reserved funds, company fleet, demand constraints, construction/replay/expansion and migration. `OffshoreMissionsTests` adds independent contract settlement/monitor separation/commitment.
+
+`SiteUiSmoke/EnterpriseSmoke.cs` clicks actual company/capital, construction quote/fund/material/completion and independent passenger reserve/cancel controls. It requires neither real SDK/simulator nor personal configuration; the existing dependency-detector-read review for other smoke paths remains applicable. Both WPF programs run only on hosted Windows for this task. See [current results](docs/playable-alpha-acceptance.md), [guide](docs/playable-alpha-player-guide.md) and [live checklist](docs/playable-alpha-msfs-checklist.md).

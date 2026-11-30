@@ -169,11 +169,11 @@ public sealed partial class BuilderViewModel : INotifyPropertyChanged
         };
         Offshore = new(offshoreService, () => services.IsDryRun
             ? throw new InvalidOperationException("Live Offshore tracking is disabled in dry-run; synthetic tests inject their own source.")
-            : new FrontierAirportBuilder.MsfsSdk.LiveAircraftCondition(this.sdkRoot, new OffshoreFlightProfile()));
+            : new FrontierAirportBuilder.MsfsSdk.LiveAircraftCondition(this.sdkRoot, new OffshoreFlightProfile())){PersonnelJobs=Passengers};
         var independentObservation=new OffshoreMissionsService(economyStore,CareerCatalogue.Employers.Single(e=>e.Category=="Offshore"),employerDestinations??new(),()=>careerStore?.Load().AircraftBindings??[],()=>Fleet.Selected?.Id)
         {FreelanceMode=true,SelectedCompanyType=()=>Fleet.Selected?.CompanyTypeId,DispatchGuard=Fleet.CheckOffshoreDispatch,ContinuityGuard=Fleet.CheckOffshoreContinuity,
             LiveIdentityGuard=offshoreService.LiveIdentityGuard,LegacyRecoveryGuard=offshoreService.LegacyRecoveryGuard,WorldObserved=Fleet.ReconcileOffshoreHistory};
-        FreelanceObservation=new(independentObservation,()=>services.IsDryRun?throw new InvalidOperationException("Synthetic tests inject isolated observation sources."):new FrontierAirportBuilder.MsfsSdk.LiveAircraftCondition(this.sdkRoot,new OffshoreFlightProfile()));
+        FreelanceObservation=new(independentObservation,()=>services.IsDryRun?throw new InvalidOperationException("Synthetic tests inject isolated observation sources."):new FrontierAirportBuilder.MsfsSdk.LiveAircraftCondition(this.sdkRoot,new OffshoreFlightProfile())){PersonnelJobs=FreelancePassengers};
         Progression.ObservationJobs=FreelanceObservation;
         OffshoreDiagnostic = new(() => services.IsDryRun
             ? throw new InvalidOperationException("Native diagnostics disabled in dry-run; synthetic tests use an isolated source.")

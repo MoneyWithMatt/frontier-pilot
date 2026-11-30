@@ -13,6 +13,10 @@ public sealed class OffshoreMissionsViewModel : INotifyPropertyChanged
     private bool busy;
     public event PropertyChangedEventHandler? PropertyChanged;
     public bool Enabled => service.Enabled;
+    public PassengerTransfersViewModel? PersonnelJobs { get; init; }
+    public string FlightGuidance => service.FreelanceMode ?
+        "1. Select an independently accessible Vision Jet in Fleet, then accept. 2. Connect tracking; stop at Walvis Bay for ten seconds, then Begin. 3. Fly to the area and observe continuously. 4. Return, stop and complete the contract." :
+        "1. Select the employer Vision Jet in Fleet, then accept. 2. Connect tracking; stop at Walvis Bay for ten seconds, then Begin. 3. Fly to the area and observe continuously. 4. Return, stop and complete.";
     public bool Connected { get; private set; }
     public string Error { get; private set; } = "";
     public string Status => Selected?.State == OffshoreMissionState.Completed ?

@@ -160,7 +160,8 @@ public sealed class CargoJourneyViewModel : INotifyPropertyChanged
     public string TechnicalDetails=>technicalDetails;
     public bool HasCargoMismatch=>service.HasCargoMismatch;
     public string CargoRecoveryPreview=>service.CargoRecoveryPreview;
-    public bool CanEditCargo=>!busy&&!HasCargoMismatch&&service.Manifest?.Pending is null&&service.Manifest?.Legs.Any(l=>CargoJourneyKernel.IsActive(l))!=true;
+    public bool CanUseCargoActions=>!busy&&service.Manifest?.Pending is null;
+    public bool CanEditCargo=>CanUseCargoActions&&!HasCargoMismatch&&service.Manifest?.Legs.Any(l=>CargoJourneyKernel.IsActive(l))!=true;
     public decimal RequestedKilograms=>Consignments.Sum(c=>c.DesiredAboard);
     public string CargoSummary=>$"Confirmed aboard: {Consignments.Sum(c=>c.Aboard):0.###} kg  |  After this operation: {RequestedKilograms:0.###} kg";
     private bool FuelNeedsRecheck=>service.Manifest?.Pending?.Problem?.StartsWith("Fuel changed",StringComparison.OrdinalIgnoreCase)==true;
@@ -456,7 +457,7 @@ public sealed class CargoJourneyViewModel : INotifyPropertyChanged
     {
         if (reason && !busy) status = service.Reason;
         RefreshCards();
-        foreach (var name in new[] { nameof(Status), nameof(ManifestText), nameof(AircraftStatus), nameof(Warnings), nameof(SelectedStop),nameof(SelectedStation),nameof(TechnicalDetails),nameof(CanEditCargo),nameof(CargoSummary),nameof(PrimaryActionText),nameof(NextStep),nameof(DepartureActionText),nameof(IsChoosingStation),nameof(PickupQuantityText),nameof(PickupHeading),nameof(PickupHelp), nameof(StationAssignments), nameof(SelectedStationDetails), nameof(LoadingBayHeading), nameof(CanChooseAircraft) }) PropertyChanged?.Invoke(this, new(name));
+        foreach (var name in new[] { nameof(Status), nameof(ManifestText), nameof(AircraftStatus), nameof(Warnings), nameof(SelectedStop),nameof(SelectedStation),nameof(TechnicalDetails),nameof(CanEditCargo),nameof(CanUseCargoActions),nameof(CargoSummary),nameof(PrimaryActionText),nameof(NextStep),nameof(DepartureActionText),nameof(IsChoosingStation),nameof(PickupQuantityText),nameof(PickupHeading),nameof(PickupHelp), nameof(StationAssignments), nameof(SelectedStationDetails), nameof(LoadingBayHeading), nameof(CanChooseAircraft) }) PropertyChanged?.Invoke(this, new(name));
         PrimaryCommand?.Refresh();LoadAvailableCommand?.Refresh();DeliverHereCommand?.Refresh();DepartureCommand?.Refresh();
         foreach(var name in new[]{nameof(HasCancellationPreview),nameof(CancellationPreview),nameof(CancellationActionText)})PropertyChanged?.Invoke(this,new(name));
         ConfirmCancellationCommand?.Refresh();KeepJobCommand?.Refresh();

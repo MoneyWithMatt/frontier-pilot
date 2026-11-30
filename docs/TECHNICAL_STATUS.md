@@ -340,3 +340,7 @@ Aircraft condition recording UI (2026-10-20): Tracking now hosts manual Start/St
 
 ## Physical aircraft V1 — 2026-10-27
 Individual fleet identity, explicit bindings, automatic observation/location checkpoints, fleet overview/map and persistent history are implemented. Component exposure/risk, maintenance/economy settlement and command/placement journals have synthetic coverage. Production wear calibration, workshop facilities and simulator-write adapters remain unavailable pending evidence. See [implementation and acceptance](physical-aircraft-v1.md).
+
+## Playable alpha 0.2 continuation — 2026-11-30
+
+Later implementation supersedes the initial cargo-only checkpoint: company ledger treasuries/capital/fleet, funded airline services over existing demand, independent passenger and observation contracts, staged runway construction and materials, Safari tips, cancellation recovery and comprehensive synthetic career-to-enterprise acceptance. [Current report](playable-alpha-acceptance.md) is authoritative for exact runtime/CI receipts and limitations. No new live simulator qualification is claimed.

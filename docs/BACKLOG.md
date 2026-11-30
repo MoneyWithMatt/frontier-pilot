@@ -120,3 +120,7 @@ Aircraft condition UI: implemented manual recording in Tracking. Next: run the d
 
 ## Physical aircraft V1 acceptance — 2026-10-27
 Run automatic enrolment/location/restart and time/pause acceptance from physical-aircraft-v1.md. Qualify one exact aircraft and service facility, including dry-ground and elevated-platform height. Production wear/incident calibration, native fault/position adapters, vendor mappings, explicit cargo reassignment and individual fuel/payload migration remain pending. Do not enable unverified effects from synthetic test results.
+
+## Playable alpha 0.2 follow-up priorities
+
+Current implementation removes generic companies, treasuries, independent passengers and costed airfield construction from the missing-feature list. Priorities: exact-candidate live checklist; extended progression balancing; improved demand/service history and operation labels; deliberate service retirement/construction refunds; empirical additional aircraft/platform qualification. See [current acceptance and limitations](playable-alpha-acceptance.md). Historical blockers above remain when they concern safety/empirical capability.

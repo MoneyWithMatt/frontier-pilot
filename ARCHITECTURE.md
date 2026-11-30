@@ -34,13 +34,13 @@ Dependencies: Desktop -> Workflow -> MsfsSdk -> Core; CLI references the three l
 
 ## Storage authority
 
-Playable-alpha progression candidate: economy schema 15 adds persistent aircraft listings, purchase/rental agreements, billing/refund receipts and per-job independent airframe assignments. `AircraftMarketKernel` commits money/access together; `AircraftMarketService` projects new GUIDs into the existing fleet without adopting legacy records. `FreelanceJobsService`/`IFreelanceDemandProvider` reuse recurring demand, cargo reservations and existing flight proof. See [acceptance boundaries](docs/playable-alpha-acceptance.md) and [player guide](docs/playable-alpha-player-guide.md). Generic airline/company establishment and financially costed runway construction remain outstanding.
+Playable-alpha progression candidate: economy schema 15 adds persistent aircraft listings, purchase/rental agreements, billing/refund receipts and per-job independent airframe assignments. `AircraftMarketKernel` commits money/access together; `AircraftMarketService` projects new GUIDs into the existing fleet without adopting legacy records. `FreelanceJobsService`/`IFreelanceDemandProvider` reuse recurring demand, cargo reservations and existing flight proof. See [acceptance boundaries](docs/playable-alpha-acceptance.md) and [player guide](docs/playable-alpha-player-guide.md). The 0.2 continuation adds schema19 company treasuries/services/routes, company fleet acquisition, independent passengers/observation and funded airfield development through PlayerCompanyKernel, AirportDevelopmentKernel and EnterpriseService/ViewModel. Existing physical mission engines are reused; customer-funded airline allocation and project material stock settle in the same economy revision. See the updated report for synthetic/live boundaries.
 
 Normal career data is under `%LOCALAPPDATA%/FrontierAirportBuilder/desktop`. Never point tests at it.
 
 | Store | Current authority |
 |---|---|
-| `economy/economy-state.json` | Schema 13; prior ledger/jobs/inventory/passengers/operations plus aircraft cargo manifests, explicit handling intents/receipts, per-leg flight snapshots and wage receipts |
+| `economy/economy-state.json` | Schema 19; prior ledger/jobs/inventory/passengers/operations/manifests plus aircraft market/access, cargo cancellation/recovery, company treasuries/routes/services, declared airports and construction orders/stock receipts |
 | `economy/flight-attempts.json` | Schema 5; persisted flight facts/proof and separate bounded diagnostics |
 | `economy/aircraft-loading.json` | Schema 5; managed cargo manifests, intents and fuel continuity |
 | `fleet/aircraft-fleet.json` | Schema 2; existing GUID/binding/condition/history plus employer ownership/player assignment/allocation base and last transport stop; schema-1 data retained, `.previous` backup |

@@ -20,7 +20,7 @@ Immediate repair: [guided cargo loading](docs/guided-cargo-loading.md), [scope](
 
 This index separates implementation from acceptance. Historical reports in `docs/TECHNICAL_STATUS.md`, `docs/BACKLOG.md` and `evidence/` remain intact; older dates may describe superseded behavior. See [architecture](ARCHITECTURE.md) and the linked feature reports before changing rules.
 
-Current requested milestone is the full playable alpha (2026-11-30), superseding the narrower Offshore priority below. The [new progression candidate](docs/playable-alpha-acceptance.md) connects market/rental/ownership, freelance cargo and existing prospecting logistics. It does not yet satisfy the full airline/passenger/company/construction acceptance scope; remaining work is explicit in that report.
+Current requested milestone is the full playable alpha (2026-11-30), superseding the narrower Offshore priority below. The [new progression candidate](docs/playable-alpha-acceptance.md) connects market/rental/ownership, freelance cargo and existing prospecting logistics. The 0.2 continuation implements separate company treasuries, airline services over existing funded demand, independent passengers/observation and costed/material-backed airfield construction. A complete production-service journey has synthetic acceptance; hosted final evidence and pending live/extended-play acceptance are explicit in that report.
 
 Candidate runtime `1c374cb` passed hosted [run114](https://github.com/MoneyWithMatt/frontier-pilot/actions/runs/46390890994):979/0/0, nine guards, both WPF programs and packaging. [Verified Windows download](https://github.com/MoneyWithMatt/frontier-pilot/actions/runs/46390890994/artifacts/15364455219); no new live MSFS acceptance. PR11 remains draft/unmerged.
 

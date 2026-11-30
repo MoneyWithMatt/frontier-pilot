@@ -23,7 +23,7 @@
   <TextBlock Text="{Binding AircraftStatus}" TextWrapping="Wrap" Margin="0,6"/>
   <TextBlock Text="{Binding LoadingBayHeading}" FontSize="17" FontWeight="SemiBold" Margin="0,10,0,4"/>
   <TextBlock Text="Blue: selected. Green: proposed pairing, not loaded. Tab between cards; Enter or Space selects." FontSize="11"/>
-  <ItemsControl x:Name="CargoConsignments" ItemsSource="{Binding Consignments}" Margin="0,5">
+  <ItemsControl x:Name="CargoConsignments" ItemsSource="{Binding Consignments}" IsEnabled="{Binding CanUseCargoActions}" Margin="0,5">
    <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
    <ItemsControl.ItemTemplate><DataTemplate><StackPanel Width="174" Margin="0,0,4,4">
     <Button Click="LoadCargo_Click" Style="{StaticResource AssignmentCard}" IsEnabled="{Binding DataContext.CanEditCargo,RelativeSource={RelativeSource AncestorType=ItemsControl}}" AutomationProperties.Name="{Binding AccessibleDescription}" MinHeight="150">
