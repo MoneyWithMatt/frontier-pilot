@@ -2,29 +2,33 @@
 
 - Approved specification: `docs/specs/playable-alpha.md`, Matt's 2026-11-30 implementation request (full scope remains authoritative).
 - Branch / PR: `codex/playable-alpha`, draft https://github.com/MoneyWithMatt/frontier-pilot/pull/11 .
-- Last implementation/validation commit: `602b4db53c4a7561f6865ebd8b738dad4a46484f`; subsequent source/validation follow-up described below.
-- Uncommitted/local-only changes: source-company labels, hours/condition source display and extra persistence/concurrency/cross-career tests before next commit. Original `.local-evidence/` preserved, never staged.
+- Last implementation/validation commit: `1c374cbeee97f29ce5e98d338a9ad2b3ce8c8f0c`, clean hosted merge `d155a20679e043e53185b8efb90f595300fd9ae4`.
+- Uncommitted/local-only changes: final evidence/documentation checkpoint only before its commit. Original `.local-evidence/` preserved, never staged; downloads remain ignored under `.ci-output-alpha-api/`.
 - Status: in progress; partial implementation, full milestone not achieved.
 
 ## Completed work
 Read architecture/testing/roadmap, relevant domain source and open PRs. Isolated branch preserves combined #3/#6/#7/#8/#10 work. Implemented market, purchase/rental/access/billing, freelance cargo/demand integration, capacity/compensation guards and existing funded operation self-delivery. See `docs/playable-alpha-acceptance.md` and player guide.
 
 ## Remaining work
-Hosted smoke/package verification; then the prioritized missing full-milestone work in acceptance report (generic companies/airlines, freelance passenger/specialist jobs, financed construction, unified production-path acceptance/live qualification).
+Continue the prioritized missing full-milestone work in acceptance report (generic companies/airlines, freelance passenger/specialist jobs, financed construction, unified production-path acceptance/live qualification). Hosted verification of this implemented slice is complete.
 
 ## Tests and evidence
 Local full Release `.ci-output-alpha-04`: 977 passed / 0 failed / 0 skipped, zero warnings/errors. Focused `-05`: 7/0/0. Dirty source at `d5d4f23`. Exact commands and preserved failures in acceptance report. New WPF smoke not executed locally; use hosted Windows. No new live MSFS acceptance, installation, payload/fault/position control or personal-save mutation.
 
-Follow-up focused `-07` on `602b4db` plus dirty source: 9/0/0 including cross-process duplicate acquisition, persisted fleet-counter billing/refund and cross-career Offshore-source cargo accepted from Missionary. `-06` retained a fixture lookup failure (looked for category text inside the company's brand); corrected to stable source ID. Hosted run112 https://github.com/MoneyWithMatt/frontier-pilot/actions/runs/46390201226 is in progress for clean merge `4c529c732d7955c3668cd757f15ac5eea21c2bc2`; do not infer its outcome.
+Follow-up focused `-07` on `602b4db` plus dirty source: 9/0/0 including cross-process duplicate acquisition, persisted fleet-counter billing/refund and cross-career Offshore-source cargo accepted from Missionary. `-06` retained a fixture lookup failure (looked for category text inside the company's brand); corrected to stable source ID.
+
+Final runtime [run114](https://github.com/MoneyWithMatt/frontier-pilot/actions/runs/46390890994) PASSED: SDK8.0.424, 979/0/0, zero build warnings/errors, nine verification guards, both WPF programs including actual market/acquire/return/navigation controls, CLI historical review and packaging/uploads. Clean regression/smoke/package receipts and TRX independently inspected. Screenshot review completed: legible wrapped agreement/guidance, selected rental row, locked/unlocked navigation, empty-state guidance. Synthetic smoke uses a $100 deposit fixture; production remains $600.
+
+[Development artifact15364455219](https://github.com/MoneyWithMatt/frontier-pilot/actions/runs/46390890994/artifacts/15364455219): ZIP `0b3feb46ace0e2cdc6dcc5740f4efca4971286dd95f3db3707224e22d34f67de`, executable `99e809fd18dcec63230d1f6bc6a8c56f1572e3cbdcff0c0d274d82fcd5a145c4`. Downloaded ZIP hash and all11internal file hashes matched, without execution. Diagnostics15364170792 ZIP `1629b2f381a277aa35801e99b67a31a774e3de96dcd304fdf8c6d4f545980184` also matched. Expires2026-12-07. Manifest identifies tested merge, not branch head. No local install or distribution replacement.
 
 GitHub connector PR write returned 403; existing local Git authentication successfully created PR11 through `.ci-output-alpha-api/github.ps1` (ignored, no credentials logged). Reuse PR11; do not create another PR.
 
 ## Blockers and human input
 
-Run112 failed existing employer Fleet WPF assertion after 977/0/0 and nine guards: overview lacked literal `Company property`. Diagnostics downloaded/hash-matched and inspected; restored employer label, retaining separate personal/rental labels. Run113 on4f8c81e may reproduce this until the fix is pushed. Do not rerun old failure blindly or claim a passing development artifact from112.
+Run112 failed existing employer Fleet WPF assertion after977/0/0 and nine guards: overview lacked literal `Company property`. Diagnostics downloaded/hash-matched and inspected; employer label restored. Run113 was superseded/cancelled. Run114 resolves the failure without weakening any assertion.
 No routine product decision required. Exact new executable/live scenario permission remains separate from requested hosted build; do not run new published artifacts locally. Do not merge without approval. Existing unverified simulator capabilities stay gated and do not block independent source work.
 
 ## Exact next steps
-1. Commit/push only task source/tests/docs; create one draft PR to master, without merging existing PRs.
-2. Inspect hosted Windows CI; preserve failures and repair without skipping assertions. Inspect screenshot/receipts and link the exact downloadable build.
-3. Continue remaining scope; keep the PR/handoff current and never advertise the full alpha as complete on this partial path.
+1. Inspect current Git/PR11 and any evidence-only checkpoint CI before resuming. Reuse this branch/PR; don't recreate external actions or rerun passed runtime checks blindly.
+2. Implement the remaining full milestone, starting with generic owned-company/airline state and funded transport demand through the existing lifecycle. Retain the implemented cargo/prospecting path and all safety boundaries.
+3. Complete the unified production-path acceptance and later separately approved live aircraft/time/payload/scenery scenarios. Do not advertise the full alpha as complete on this partial path.

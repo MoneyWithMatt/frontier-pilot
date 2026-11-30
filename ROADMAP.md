@@ -22,6 +22,8 @@ This index separates implementation from acceptance. Historical reports in `docs
 
 Current requested milestone is the full playable alpha (2026-11-30), superseding the narrower Offshore priority below. The [new progression candidate](docs/playable-alpha-acceptance.md) connects market/rental/ownership, freelance cargo and existing prospecting logistics. It does not yet satisfy the full airline/passenger/company/construction acceptance scope; remaining work is explicit in that report.
 
+Candidate runtime `1c374cb` passed hosted [run114](https://github.com/MoneyWithMatt/frontier-pilot/actions/runs/46390890994):979/0/0, nine guards, both WPF programs and packaging. [Verified Windows download](https://github.com/MoneyWithMatt/frontier-pilot/actions/runs/46390890994/artifacts/15364455219); no new live MSFS acceptance. PR11 remains draft/unmerged.
+
 | System | Implemented / automated evidence | Live acceptance / remaining boundary |
 |---|---|---|
 | Employer starting fleets | Automatic company-owned/player-assigned records from actual catalogue fleets, GUID idempotency, schema migrations, conservative legacy reconciliation, filtered selection and cargo/passenger/condition integration. [Implementation](docs/employer-starting-fleets.md), [scope](docs/specs/employer-starting-fleets.md), [handoff](docs/handoffs/employer-starting-fleets.md). Draft PR #7; hosted 836/0/0, WPF/package and four company screenshots verified | No automatic simulator placement, active employer-change UI, shared-world server or capability qualification. H125 remains disabled; unsupported passenger and live acceptance gates remain |

@@ -1,5 +1,15 @@
 # Playable alpha implementation and acceptance checkpoint
 
+## Verified candidate — run114
+
+[Windows CI114](https://github.com/MoneyWithMatt/frontier-pilot/actions/runs/46390890994) **PASSED** on runtime head `1c374cbeee97f29ce5e98d338a9ad2b3ce8c8f0c`, clean tested merge `d155a20679e043e53185b8efb90f595300fd9ae4`: **979 passed / 0 failed / 0 skipped**, SDK8.0.424, zero Release warnings/errors, nine verification guards, both WPF smoke programs, CLI historical review, packaging and all uploads. Exact hosted commands are `scripts/Invoke-Verification.ps1 -Stage BuildTest -DotnetPath dotnet`, `pwsh -NoProfile -File scripts/Test-VerificationGuards.ps1`, then `-Stage Smoke` and `-Stage Package` with `-DotnetPath dotnet`.
+
+[Download Windows candidate](https://github.com/MoneyWithMatt/frontier-pilot/actions/runs/46390890994/artifacts/15364455219), 113,426,792-byte ZIP, SHA256 `0b3feb46ace0e2cdc6dcc5740f4efca4971286dd95f3db3707224e22d34f67de`; expires2026-12-07. Extract the bundle; application is `application/FrontierPilot.exe`. Downloaded archive and all11internal file hashes independently matched. Executable SHA256 `99e809fd18dcec63230d1f6bc6a8c56f1572e3cbdcff0c0d274d82fcd5a145c4`. Build manifest/receipts identify the clean merge and say simulator verification not performed. No executable run, installation or local distribution replacement.
+
+[Diagnostics15364170792](https://github.com/MoneyWithMatt/frontier-pilot/actions/runs/46390890994/artifacts/15364170792), ZIP SHA256 `1629b2f381a277aa35801e99b67a31a774e3de96dcd304fdf8c6d4f545980184`, independently matched. TRX confirms979 executed/passed and zero failed/notExecuted; regression/smoke/package receipts clean and matching. Both WPF stderr files empty. Actual market selection/acquisition/return, Freelance enable/revoke and dealer ownership checks passed. Rendered [market](../evidence/playable-alpha/market.png) and [freelance](../evidence/playable-alpha/freelance.png) screenshots reviewed: legible agreement, source labels and contextual guidance; grids retain horizontal scrolling. Screenshots use a synthetic $100 deposit fixture; production remains $600.
+
+This is a verified **partial progression candidate**. The full requested milestone and live acceptance remain incomplete, as listed below. Later documentation-only commits do not change this tested runtime.
+
 ## Delivered slice
 
 Built on `origin/codex/offshore-missions` (`d5d4f23`), preserving the combined unmerged shared-passenger, employer-fleet, multi-stop cargo, guided loading and Offshore implementation. Review found open PRs #3–#10; none was merged or altered. `master` remains `d5ff516`. Original `.local-evidence/` is untracked and preserved.
@@ -23,7 +33,7 @@ Local checks (SDK 8.0.424, Release, `d5d4f23` plus dirty implementation):
 - Earlier focused failures are retained in `.ci-output-alpha-focused` and `-02` through `-04`: invalid billing ID separator (fixed), missing/different replay evidence in the fixture (corrected to persisted receipt), real/test clock mismatch (injectable market clock), and terminal attempt included in a later batch (runtime protection fixed). No assertion weakened or skipped.
 - Initial sandbox build/restore failed without useful diagnostics; elevated verification above succeeded. No local WPF or published executable was run.
 
-Final clean-source hosted regression, WPF smoke, screenshot review and downloadable artifact are pending at this checkpoint. New hosted WPF coverage drives actual market selection/acquisition/return controls, disabled/enabled Freelance state and synthetic dealer-owned fleet projection. Hosted checks must pass before claiming verified application smoke results.
+At the initial local checkpoint, hosted checks were pending; the final run114 results above supersede that pending status. New hosted WPF coverage drives actual market selection/acquisition/return controls, disabled/enabled Freelance state and synthetic dealer-owned fleet projection.
 
 Follow-up `.ci-output-alpha-focused-07` on `602b4db` plus source changes: **9 passed / 0 failed / 0 skipped**, including concurrent acquisition through separate durable stores, physical-fleet counter billing through restart, exact refund/revocation and cross-career freelance access by stable source-company ID. `-06` retains the initial category-versus-company-brand fixture mismatch. Regional jobs now identify their original career company explicitly. Draft [PR11](https://github.com/MoneyWithMatt/frontier-pilot/pull/11) exists; hosted [run112](https://github.com/MoneyWithMatt/frontier-pilot/actions/runs/46390201226) on head `602b4db53c4a7561f6865ebd8b738dad4a46484f`, merge `4c529c732d7955c3668cd757f15ac5eea21c2bc2`, is pending at this checkpoint.
 
