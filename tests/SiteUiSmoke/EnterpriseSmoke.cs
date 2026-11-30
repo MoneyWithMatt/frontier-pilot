@@ -36,7 +36,7 @@ internal static partial class Program
         var company=service.World!.PlayerCompanies.Single();var a=service.Endpoints.First();var b=service.Endpoints.First(e=>e.Id!=a.Id);await service.RequestPassengers(company.Id,a,b,2,250,"Funded company crew request");
         var physical=new SyntheticPassengerAircraft{Sample=new(utc,"Synthetic Caravan","C208",a.Latitude,a.Longitude,500,0,0,true)};
         var passenger=new PassengerTransfersService(store,null,new(),()=>[new("Synthetic Caravan","C208","c208")],()=>utc){FreelanceMode=true,SelectedAirframe=()=>l.AirframeId,Payload=new PassengerPayloadCoordinator(store,physical,physical,()=>"",physical.WaitForRetentionAsync)};
-        var passengerVm=new PassengerTransfersViewModel(passenger);await passengerVm.RefreshAsync();passengerVm.SelectedTransfer=passengerVm.Transfers.Single();passengerVm.SelectedAircraft=passengerVm.AircraftChoices.Single(t=>t.Id=="c208");
+        var passengerVm=new PassengerTransfersViewModel(passenger);await passengerVm.RefreshAsync();passengerVm.SelectedTransfer=passengerVm.Transfers.Single(t=>t.EmployerId==company.Id);passengerVm.SelectedAircraft=passengerVm.AircraftChoices.Single(t=>t.Id=="c208");
         var passengerPanel=new PassengerTransfersControl{DataContext=passengerVm};var passengerHost=new Window{Content=passengerPanel,Width=1280,Height=950,ShowInTaskbar=false};passengerHost.Show();Pump();
         ((Button)passengerPanel.FindName("AcceptTransfer")).Command.Execute(null);Pump();Check(passengerVm.SelectedTransfer?.State==PassengerTransferState.Reserved,"Actual freelance passenger control reserves independent airframe without salary");
         Save(passengerHost,Path.Combine(folder,"alpha-independent-passengers.png"));

@@ -15,7 +15,7 @@ public sealed class OffshoreMissionsService(IEconomyStateStore store, CareerEmpl
     public bool Enabled => FreelanceMode||employer?.Category == "Offshore";
     public decimal HourlyRate => employer?.HourlyWage ?? 0;
     public bool CanAccept => Selected is { State: OffshoreMissionState.Offered } m && m.ExpiresUtc > Now &&
-        selectedAirframe() is not null && SelectedCompanyType() == "vision-jet" && Active is null;
+        selectedAirframe() is not null && (!FreelanceMode || world is not null && AircraftMarketKernel.HasAccess(world, selectedAirframe()!.Value)) && SelectedCompanyType() == "vision-jet" && Active is null;
     public Func<ConditionAircraftIdentity, bool> LiveIdentityGuard { get; init; } = _ => false;
     public Func<string?> SelectedCompanyType { get; init; } = () => null;
     public Func<FlightAircraftIdentity, string?> ContinuityGuard { get; init; } = _ => null;
@@ -24,7 +24,8 @@ public sealed class OffshoreMissionsService(IEconomyStateStore store, CareerEmpl
     public Action<EconomyWorld>? WorldObserved { get; init; }
     public string Reason { get; private set; } = "Refresh the Offshore board.";
     public string? SelectedId { get; set; }
-    public OffshoreMission? Selected => world?.OffshoreMissions.FirstOrDefault(m => m.Id == SelectedId);
+    private bool OnBoard(OffshoreMission m) => m.EmployerId == employer?.Id && (m.ContractPayment is not null) == FreelanceMode;
+    public OffshoreMission? Selected => world?.OffshoreMissions.FirstOrDefault(m => m.Id == SelectedId && OnBoard(m));
     public OffshoreMission? Active => world?.OffshoreMissions.FirstOrDefault(m => m.Active);
     public IReadOnlyList<OffshoreMission> Missions => world?.OffshoreMissions.Where(m => m.EmployerId == employer?.Id && (FreelanceMode?m.ContractPayment is not null:m.ContractPayment is null) &&
         m.State != OffshoreMissionState.Expired && (m.State != OffshoreMissionState.Offered || m.ExpiresUtc > Now))
@@ -71,7 +72,7 @@ public sealed class OffshoreMissionsService(IEconomyStateStore store, CareerEmpl
                 var missions = w.OffshoreMissions.Select(m => m.State == OffshoreMissionState.Offered && m.ExpiresUtc <= Now
                     ? m with { State = OffshoreMissionState.Expired } : m).ToList();
                 if (!initialized)
-                    missions = missions.Select(m => m.Active && m.Aircraft is not null && m.State != OffshoreMissionState.ReadyToComplete
+                    missions = missions.Select(m => OnBoard(m) && m.Active && m.Aircraft is not null && m.State != OffshoreMissionState.ReadyToComplete
                         ? m with { RecoveryRequired = true, ObservationSeconds = m.ObservationCompletedUtc is null ? 0 : m.ObservationSeconds } : m).ToList();
                 if (!missions.Any(m => m.Active || (m.ContractPayment is not null)==FreelanceMode&&m.State == OffshoreMissionState.Offered))
                 {
@@ -85,7 +86,7 @@ public sealed class OffshoreMissionsService(IEconomyStateStore store, CareerEmpl
                     new((w with { Revision = w.Revision + 1, OffshoreMissions = missions }).EnsureValid(), true);
             }, token).ConfigureAwait(false)).World;
             initialized = true;
-            SelectedId = Active?.Id ?? SelectedId ?? Missions.FirstOrDefault()?.Id;
+            SelectedId = Active is {} active && OnBoard(active) ? active.Id : Selected?.Id ?? Missions.FirstOrDefault()?.Id;
             Reason = monitor.Reason;
             WorldObserved?.Invoke(world);
         }
@@ -93,7 +94,7 @@ public sealed class OffshoreMissionsService(IEconomyStateStore store, CareerEmpl
     }
     public Task AcceptAsync(CancellationToken token = default) => Change(w =>
     {
-        var m = w.OffshoreMissions.Single(m => m.Id == SelectedId);
+        var m = w.OffshoreMissions.Single(m => m.Id == SelectedId && OnBoard(m));
         if (m.State != OffshoreMissionState.Offered) return new(w, false);
         if(!FreelanceMode&&w.IndependentAircraft.Any(a=>a.AirframeId==selectedAirframe()))throw new InvalidOperationException("Use the assigned employer aircraft for salaried observation work.");
         if(FreelanceMode&&(selectedAirframe() is not {} independent||!AircraftMarketKernel.HasAccess(w,independent)))throw new InvalidOperationException("Select an independently authorized Vision Jet before accepting this contract.");
@@ -107,7 +108,7 @@ public sealed class OffshoreMissionsService(IEconomyStateStore store, CareerEmpl
         await LegacyRecoveryGuard(token).ConfigureAwait(false);
         await Change(w =>
     {
-        var m = w.OffshoreMissions.Single(m => m.Id == SelectedId);
+        var m = w.OffshoreMissions.Single(m => m.Id == SelectedId && OnBoard(m));
         var latest = monitor.Latest ?? throw new InvalidOperationException("Connect mission tracking first.");
         if (selectedAirframe() != m.AirframeId || !Matches(m, latest.Identity) || Now - latest.Position.ObservedUtc > TimeSpan.FromSeconds(2))
             throw new InvalidOperationException("Use the recorded selected employer airframe and confirmed actual Vision Jet identity with fresh tracking.");
@@ -131,7 +132,7 @@ public sealed class OffshoreMissionsService(IEconomyStateStore store, CareerEmpl
     }
     public Task CompleteAsync(CancellationToken token = default) => Change(w =>
     {
-        var m = w.OffshoreMissions.Single(m => m.Id == SelectedId);
+        var m = w.OffshoreMissions.Single(m => m.Id == SelectedId && OnBoard(m));
         if (m.State == OffshoreMissionState.Completed) return new(w, false);
         if (!CanComplete || monitor.Latest is not {} latest || !Matches(m, latest.Identity))
             throw new InvalidOperationException("Qualified return, stopped live aircraft and original selected airframe are required.");
@@ -146,7 +147,7 @@ public sealed class OffshoreMissionsService(IEconomyStateStore store, CareerEmpl
         {
             world = (await store.ApplyAsync(w =>
             {
-                var active = w.OffshoreMissions.SingleOrDefault(m => m.Active);
+                var active = w.OffshoreMissions.SingleOrDefault(m => m.Active && OnBoard(m));
                 if (active?.Aircraft is not null && frame is not null &&
                     (selectedAirframe() != active.AirframeId || !Matches(active, frame.Aircraft)))
                 {
@@ -165,7 +166,7 @@ public sealed class OffshoreMissionsService(IEconomyStateStore store, CareerEmpl
     {
         monitor.Reset();
         if (!Enabled || !initialized) return;
-        await Change(w => w.OffshoreMissions.SingleOrDefault(m => m.Active && m.Aircraft is not null && m.ReturnReadyUtc is null) is {} active
+        await Change(w => w.OffshoreMissions.SingleOrDefault(m => OnBoard(m) && m.Active && m.Aircraft is not null && m.ReturnReadyUtc is null) is {} active
             ? OffshoreMissionKernel.Replace(w, active with { RecoveryRequired = true,
                 ObservationSeconds = active.ObservationCompletedUtc is null ? 0 : active.ObservationSeconds }) : new(w, false), CancellationToken.None).ConfigureAwait(false);
     }

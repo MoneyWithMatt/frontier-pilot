@@ -27,7 +27,7 @@ public sealed record OffshoreMission(string Id, string EmployerId, string Player
     public OffshoreMissionKind Kind { get; init; } = OffshoreMissionKind.Observation;
     public bool Active => State is not (OffshoreMissionState.Offered or OffshoreMissionState.Completed or OffshoreMissionState.Expired);
     public string Route => Base.Name + " → " + Area.Name + " → " + Base.Name;
-    public string AircraftRequirement => "Cirrus Vision Jet · selected employer airframe and exact MSFS binding";
+    public string AircraftRequirement => ContractPayment is not null ? "Cirrus Vision Jet · independent operational access and exact MSFS binding" : "Cirrus Vision Jet · selected employer airframe and exact MSFS binding";
     public string WageDisplay => ContractPayment is {} fee?DollarDisplay.Format(fee)+" · freelance contract":DollarDisplay.Format(HourlyRate) + " / verified airborne hour";
     public string ObservationDisplay => $"{Math.Min(ObservationSeconds, Area.ObservationSeconds):0} / {Area.ObservationSeconds} seconds · {Area.RadiusNauticalMiles:0.#} NM area";
     public PilotWage Wage(string employerName) => new(Id, EmployerId, employerName, AirborneTicks, HourlyRate);

@@ -16,9 +16,9 @@ public sealed class OffshoreMissionsViewModel : INotifyPropertyChanged
     public bool Connected { get; private set; }
     public string Error { get; private set; } = "";
     public string Status => Selected?.State == OffshoreMissionState.Completed ?
-        "Mission completed. Verified airborne wages settled once; this assignment is closed." :
+        service.FreelanceMode ? "Mission completed. Freelance contract settled once; this assignment is closed." : "Mission completed. Verified airborne wages settled once; this assignment is closed." :
         Selected?.State == OffshoreMissionState.Offered && !service.CanAccept ?
-        "Select the employer Vision Jet in Aircraft → Fleet before accepting this mission." : service.Reason;
+        service.FreelanceMode ? "Select an independently accessible Vision Jet in Aircraft → Fleet before accepting this mission." : "Select the employer Vision Jet in Aircraft → Fleet before accepting this mission." : service.Reason;
     public IReadOnlyList<OffshoreMission> Missions => service.Missions;
     public IReadOnlyList<OffshorePlatform> Platforms => OffshorePlatformRegistry.Platforms;
     public OffshoreMission? Selected { get => service.Selected; set { if (value is not null) { service.SelectedId = value.Id; Notify(); } } }

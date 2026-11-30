@@ -84,6 +84,7 @@ public static class AircraftMarketKernel
 
     public static bool HasAccess(EconomyWorld w, Guid id) => w.IndependentAircraft.Any(x=>x.AirframeId==id&&x.ReturnedUtc is null&&!w.IndependentAircraft.Any(other=>other.PlayerId==x.PlayerId&&other.Debt>0));
     public static bool Committed(EconomyWorld w, Guid id) =>
+        w.OffshoreMissions.Any(m=>m.AirframeId==id&&m.Active) ||
         w.Jobs.Any(j=>j.IndependentAirframeId==id&&j.State==EconomyJobState.Accepted) ||
         w.CargoAirframes.Any(m=>m.AirframeId==id&&(m.Cargo.Length>0||m.Pending is not null||m.Legs.Any(CargoJourneyKernel.IsActive))) ||
         w.PassengerTransfers.Any(t=>(t.AirframeId==id||t.IndependentAirframeId==id)&&t.State is PassengerTransferState.Reserved or PassengerTransferState.Boarded);

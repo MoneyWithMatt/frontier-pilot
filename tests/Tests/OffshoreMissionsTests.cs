@@ -8,6 +8,37 @@ namespace FrontierAirportBuilder.Tests;
 public sealed class OffshoreMissionsTests
 {
     [Fact]
+    public async Task IndependentObservationPaysContractOnceAndEmploymentMonitorCannotChangeIt()
+    {
+        var f = new SyntheticOffshoreFlight(); await f.Begin();await f.Outbound();await f.Return();await f.Service.CompleteAsync();
+        f.SelectedAirframe=Guid.NewGuid();
+        await f.Store.ApplyAsync(w=>AircraftMarketKernel.Initialize(w,[new("synthetic-access",f.SelectedAirframe.Value,"vision-jet","Synthetic Vision Jet",AircraftOfferKind.Used,1,90,0,1,200,4,true,"Synthetic test only")]));
+        await f.Store.ApplyAsync(w=>AircraftMarketKernel.Acquire(w,"synthetic-access",EmployedCargoPrototype.PlayerId,f.Utc,600));
+        var independent=f.CreateService(freelance:true); await independent.RefreshAsync(); await independent.AcceptAsync();
+        for(int i=0;i<=10;i++)await independent.ObserveAsync(f.Frame(i+200));
+        await independent.StartOrResumeAsync();
+        await f.Service.RefreshAsync(); await f.Service.DisconnectAsync();
+        Assert.False((await f.Store.LoadAsync())!.OffshoreMissions.Single(m=>m.ContractPayment is not null).RecoveryRequired);
+        for(int i=11;i<=70;i++)await independent.ObserveAsync(f.Frame(i+200,15+.05*(i-11)/59,false));
+        for(int i=71;i<=90;i++)await independent.ObserveAsync(f.Frame(i+200,15.05,false));
+        for(int i=91;i<=150;i++)await independent.ObserveAsync(f.Frame(i+200,15.05-.05*(i-91)/59,false));
+        for(int i=151;i<=161;i++)await independent.ObserveAsync(f.Frame(i+200));
+        await independent.CompleteAsync();await independent.CompleteAsync();
+        var payment=Assert.Single((await f.Store.LoadAsync())!.FinancialLedger.Where(t=>t.Kind==FinancialTransactionKind.OffshoreContractPayment));
+        Assert.Equal(FinancialTransactionKind.OffshoreContractPayment,payment.Kind);Assert.Equal(400,payment.Amount);
+    }
+    [Fact]
+    public async Task ObservationCommitmentRetainsAirframeUntilSettlement()
+    {
+        var f = new SyntheticOffshoreFlight(); await f.Begin();
+        var id = f.Service.Selected!.AirframeId!.Value;
+        Assert.True(AircraftMarketKernel.Committed((await f.Store.LoadAsync())!, id));
+        await f.Outbound(); await f.Return();
+        Assert.True(AircraftMarketKernel.Committed((await f.Store.LoadAsync())!, id));
+        await f.Service.CompleteAsync();
+        Assert.False(AircraftMarketKernel.Committed((await f.Store.LoadAsync())!, id));
+    }
+    [Fact]
     public async Task MissionBriefingGivesNavigableCoordinatesAndDollarsUnderBritishCulture()
     {
         var previous = System.Globalization.CultureInfo.CurrentCulture;
