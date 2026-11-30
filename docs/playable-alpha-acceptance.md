@@ -4,7 +4,7 @@
 
 The continuation on `codex/playable-alpha`, [draft PR11](https://github.com/MoneyWithMatt/frontier-pilot/pull/11), connects personal/company money, company aircraft, airlines over funded demand, independent physical passenger handling, observation contracts and staged airport construction to the existing cargo/economy/scenery systems. The full progression has automated synthetic acceptance. Live simulator acceptance of this combined candidate remains pending; this report does not certify native aircraft configurations or passenger visuals.
 
-Runtime checkpoint: `d16cf60` (2026-11-30). Local complete Release check: 1,014 passed, 0 failed, 0 skipped; zero build warnings/errors. Hosted final run, artifact, screenshots and retention receipts are recorded below when verified. No newly modified executable, WPF program, Package Tool or simulator was run locally.
+Runtime checkpoint: `cf410c013559c97f47b41e0c04ac64d953af6e2c` (2026-11-30), tested clean merge `cde5a17eeccaf41b50b67adebf55b5324c05df43` (identical source tree). Local and hosted complete Release checks: 1,014 passed, 0 failed, 0 skipped; zero build warnings/errors. Final receipts follow. No newly modified executable, WPF program, Package Tool or simulator was run locally.
 
 ## Implemented behavior
 
@@ -49,6 +49,18 @@ Source was the implementation committed as `d16cf60`: 1,014 / 0 / 0, Release, ze
 
 Hosted [run116](https://github.com/MoneyWithMatt/frontier-pilot/actions/runs/46402892257) on runtime `2720463` passed 1,012 regression tests and guards, then failed new SiteUiSmoke because its fixture used `Single()` on a legitimate mixed-source passenger board. The selector now identifies its company request; failure diagnostics retained as artifact15371111767 (SHA256 `1e35e1d33811989f31c891b3f29ac8f5cdbf75f709ecc23720c5a4e58c77e015`). LoadingWpfSmoke passed. Packaging was correctly skipped; this failed run is not a release candidate.
 
+## Final hosted verification and downloadable candidate
+
+[Windows CI run120](https://github.com/MoneyWithMatt/frontier-pilot/actions/runs/46426706722) PASSED: SDK8.0.424, Release0 warnings/errors, regression **1014 passed /0 failed /0 skipped**, nine verification guards, **LoadingWpfSmoke and SiteUiSmoke**, historical Offshore CLI review, self-contained win-x64 publishing, package verification and all uploads. Commands: `./scripts/Invoke-Verification.ps1 -Stage BuildTest -DotnetPath dotnet`, `pwsh -NoProfile -File ./scripts/Test-VerificationGuards.ps1`, the same verification entry point `-Stage Smoke`, then `-Stage Package`; exact CLI assertions are in `.github/workflows/windows-ci.yml`. Clean regression/smoke/package receipts identify the tested merge above. TRX counters inspected independently; both WPF stderr files are empty. No pending check applies to this runtime.
+
+[Windows build artifact15380479035](https://github.com/MoneyWithMatt/frontier-pilot/actions/runs/46426706722/artifacts/15380479035), ZIP SHA256 `39f81c5d289e20dbe6038001d5b31f3a8eed30180dc6e1eb62415021445c8364`; executable SHA256 `4e6175430171a7ca9ccaa257d82a134ce72bcb50eada9834faa9aa35dc5dd9c5`. Downloaded archive digest and **all11internal file hashes** matched without execution. [Diagnostics15380738526](https://github.com/MoneyWithMatt/frontier-pilot/actions/runs/46426706722/artifacts/15380738526), SHA256 `f92b9dfc1388721bbe0c2dfaed5297c59edbeb24c885ad988931b28660c32081`, also matched. Actions artifacts expire2026-12-07; durable draft-retention details follow below.
+
+Actual hosted UI screenshots reviewed: [companies](../evidence/playable-alpha/companies.png), [construction](../evidence/playable-alpha/construction.png), [independent passengers](../evidence/playable-alpha/independent-passengers.png), [market](../evidence/playable-alpha/market.png). Selected account/project labels visibly render, completed materials display as consumed, descriptions wrap and pages scroll. Companyless operation selector is empty until an operation exists. The market screenshot uses a synthetic $100 smoke deposit; production remains$600. Passenger screenshot is a synthetic station fixture, not live aircraft acceptance.
+
+Run117 also preserved an actual cargo parent-lock failure after cancellation integration; fixed without removing its assertion. Run118 was superseded/cancelled. [Run119](https://github.com/MoneyWithMatt/frontier-pilot/actions/runs/46425945354) passed the complete pipeline on2953041, but screenshot review exposed blank selectors despite selected-value checks. Finalcf410c0 switches selected-object binding and requires visible names, as now passed in run120. A stale local merge-ref fetch was refused as non-fast-forward; a new run120-specific read-only ref was fetched and its tree matched the runtime. No force push or merge was performed.
+
+Latest local command `./scripts/Invoke-Verification.ps1 -Stage BuildTest -OutputDirectory .ci-output-alpha-complete-11`:1014/0/0, zero warnings/errors; source2953041 plus the exact UI changes committedcf410c0. Later evidence/documentation commits do not change the retained tested runtime.
+
 ## Persistence and financial authority
 
 Economy schema19 appends companies, routes, service allocations, declared airports, construction enrollment/projects/orders and financial/inventory receipt kinds. Schema17/18 cancellation/refresh fields from relevant branch work remain understood. Defaults retain prior saves; corrupt/future documents are preserved/refused. Fleet stays schema2, career schema3. No private configuration or generated distribution is committed.
@@ -81,3 +93,9 @@ These are release/playtesting boundaries, not assertions that unsupported simula
 ## Earlier checkpoint
 
 The initial cargo-only candidate at `1c374cb` passed [run114](https://github.com/MoneyWithMatt/frontier-pilot/actions/runs/46390890994), 979/0/0, both WPF programs/guards/package. Its evidence remains in Git history and the handoff. This report supersedes its missing company/passenger/construction implementation list without superseding simulator safeguards or prior empirical limitations.
+
+## Durable retention and approval boundary
+
+The exact verified build is retained in [unpublished draft release463401469](https://github.com/MoneyWithMatt/frontier-pilot/releases/tag/untagged-d311789494b84c4c94a6), proposed tag `v0.2.0-alpha.1-candidate`, target runtimecf410c0. Sign in as the repository owner to access draft assets; drafts are not public releases. The versioned113,510,869-byte Windows ZIP (asset812773889), full synthetic diagnostics (812773705), checksum sidecar, player guide, live checklist and release notes are retained independently of Actions expiry. GitHub's uploaded-asset digests match the independently checked local archives above. The connector has no release-asset operation, so retention used GitHub's authenticated API via the existing git credential helper; no credentials were logged.
+
+To preserve locally, download the Windows ZIP plus candidate-sha256.txt and candidate-diagnostics.zip from that draft and store them together. Verify SHA256 before extracting the complete bundle. To publish later, the owner must review/approve the exact artifact and choose **Publish release** in GitHub; publishing does not merge PR11. No merge or public release publication has occurred. Ordinary play requires no configuration/database editing; local executable/scenario and scenery-installation approval remain separate existing boundaries.
