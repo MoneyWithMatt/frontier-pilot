@@ -61,10 +61,10 @@ public sealed class EnterpriseViewModel : INotifyPropertyChanged
     public SavedAirport? SelectedAirport {get;set;}
     private CompanyDisplay? selectedCompany;
     private bool showPersonalFinance;
-    public CompanyDisplay? SelectedCompany {get=>selectedCompany;set{if(ReferenceEquals(selectedCompany,value))return;selectedCompany=value;showPersonalFinance=false;Notify();}}
+    public CompanyDisplay? SelectedCompany {get=>selectedCompany;set{if(value is null||ReferenceEquals(selectedCompany,value))return;selectedCompany=value;showPersonalFinance=false;Notify();}}
     public string? SelectedCompanyId {get=>selectedCompany?.Id;set{if(value is not null&&Companies.FirstOrDefault(c=>c.Id==value) is {} c)SelectedCompany=c;}}
     private DevelopmentDisplay? selectedDevelopment;
-    public DevelopmentDisplay? SelectedDevelopment {get=>selectedDevelopment;set{if(ReferenceEquals(selectedDevelopment,value))return;selectedDevelopment=value;Notify();}}
+    public DevelopmentDisplay? SelectedDevelopment {get=>selectedDevelopment;set{if(value is null||ReferenceEquals(selectedDevelopment,value))return;selectedDevelopment=value;Notify();}}
     public string? SelectedDevelopmentId {get=>selectedDevelopment?.Id;set{if(value is not null&&Developments.FirstOrDefault(d=>d.Id==value) is {} d)SelectedDevelopment=d;}}
     public IReadOnlyList<EconomicOperation> ResourceOperations=>service.World?.Operations??[];
     public EconomicOperation? SelectedResourceOperation {get;set;}
