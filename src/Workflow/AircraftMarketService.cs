@@ -43,12 +43,12 @@ public sealed class AircraftMarketService(IEconomyStateStore store, AircraftFlee
         World=await store.LoadAsync(token).ConfigureAwait(false);
         fleet.ReconcileIndependentAircraft(World!);
     }
-    public async Task AcquireAsync(string listingId,CancellationToken token=default)
+    public async Task AcquireAsync(string listingId,CancellationToken token=default,string? companyId=null)
     {
         await RefreshAsync(token).ConfigureAwait(false);
         var l=World!.AircraftListings.Single(x=>x.Id==listingId);
         if(!bindings().Any(b=>b.AircraftTypeId==l.TypeId))throw new InvalidOperationException("Load this aircraft in MSFS and confirm its exact type in Career / Settings first. No installation or compatibility is inferred.");
-        await store.ApplyAsync(w=>AircraftMarketKernel.Acquire(w,listingId,EmployedCargoPrototype.PlayerId,Now,policy.EntryDeposit),token).ConfigureAwait(false);
+        await store.ApplyAsync(w=>AircraftMarketKernel.Acquire(w,listingId,EmployedCargoPrototype.PlayerId,Now,policy.EntryDeposit,companyId),token).ConfigureAwait(false);
         await RefreshAsync(token).ConfigureAwait(false);
     }
     public async Task ReturnAsync(Guid id,CancellationToken token=default)

@@ -26,10 +26,12 @@ public sealed record PassengerTransfer(string Id, string EmployerId, string Play
     DateTimeOffset? DisembarkedUtc = null, PilotWage? CompletedWage = null, Guid? AirframeId = null,
     string? TransportId = null, string? Purpose = null, FlightAttempt? BoardingAuthorization = null)
 {
+    public decimal? ContractPayment {get;init;}
+    public Guid? IndependentAirframeId {get;init;}
     public string Route => Origin.Name + " → " + Destination.Name;
     public string People => $"{PassengerCount} passenger(s) · {Purpose ?? "legacy specialist transfer"}";
     public string Status => State == PassengerTransferState.Boarded ? Flight?.DeliveryProof is null ? "Aboard / flight in progress" : "Ready to disembark" : State.ToString();
-    public string Pay => CompletedWage is {} wage
+    public string Pay => ContractPayment is {} fee ? DollarDisplay.Format(fee)+" · freelance contract" : CompletedWage is {} wage
         ? $"{DollarDisplay.Format(wage.Amount)} · {TimeSpan.FromTicks(wage.AirborneTicks).TotalMinutes:0.##} min @ {DollarDisplay.Format(wage.HourlyRate)}/hr"
         : DollarDisplay.Format(HourlyRate) + " / flight hour";
 
@@ -77,14 +79,16 @@ public sealed record PassengerTransfer(string Id, string EmployerId, string Play
                 flight.OriginDepartedUtc is null || flight.MaximumDistanceFromOriginNauticalMiles < flight.RequiredMaximumDistanceNauticalMiles))
                 throw new InvalidDataException("Passenger arrival proof does not qualify at its accepted endpoint.");
         }
-        if (State == PassengerTransferState.Delivered)
+        if(ContractPayment is not null&&State==PassengerTransferState.Delivered&&(DisembarkedUtc is null||DisembarkedUtc<Flight!.DeliveryProof!.ReadyUtc))throw new InvalidDataException("Passenger contract lacks its disembarkation time.");
+        if(ContractPayment is <=0||IndependentAirframeId==Guid.Empty||ContractPayment is null&&IndependentAirframeId is not null)throw new InvalidDataException("Invalid passenger compensation/access policy.");
+        if (State == PassengerTransferState.Delivered && ContractPayment is null)
         {
             if (DisembarkedUtc is null || DisembarkedUtc < Flight!.DeliveryProof!.ReadyUtc || CompletedWage is null ||
                 CompletedWage.EnsureValid().EmployerId != EmployerId || CompletedWage.HourlyRate != HourlyRate ||
                 CompletedWage.AirborneTicks != Flight.VerifiedAirborneTicks || CompletedWage.FlightId != Flight.Id)
                 throw new InvalidDataException("Passenger completion receipt is inconsistent.");
         }
-        else if (DisembarkedUtc is not null || CompletedWage is not null)
+        else if (State!=PassengerTransferState.Delivered && (DisembarkedUtc is not null || CompletedWage is not null) || ContractPayment is not null&&CompletedWage is not null)
             throw new InvalidDataException("Incomplete passenger transfer contains a completion receipt.");
     }
 }
@@ -101,6 +105,11 @@ public static class PassengerTransferKernel
         foreach (var t in world.PassengerTransfers)
         {
             t.EnsureValid();
+            if(t.ContractPayment is not null&&t.State is PassengerTransferState.Reserved or PassengerTransferState.Boarded or PassengerTransferState.Delivered)
+            {
+                if(t.IndependentAirframeId is not {} id||!world.IndependentAircraft.Any(a=>a.AirframeId==id&&a.PlayerId==t.PlayerId)||t.AirframeId is {} actual&&actual!=id)
+                    throw new InvalidDataException("Freelance passenger airframe commitment is inconsistent.");
+            }
             if (t.TransportId is {} transportId)
             {
                 var carriage = world.PassengerTransports.SingleOrDefault(x => x.Id == transportId);
@@ -116,7 +125,7 @@ public static class PassengerTransferKernel
                     throw new InvalidDataException("Completed passenger mission lacks its destination payload receipt.");
             }
             if (world.Jobs.Any(x => x.Id == t.Id) || !world.Businesses.Any(x => x.Id == t.EmployerId) ||
-                !world.Players.Any(x => x.Id == t.PlayerId && x.EmployerBusinessId == t.EmployerId))
+                !world.Players.Any(x => x.Id == t.PlayerId && (t.ContractPayment is not null||x.EmployerBusinessId == t.EmployerId)))
                 throw new InvalidDataException("Passenger assignment identity/employment is inconsistent.");
             var payments = world.FinancialLedger.Where(x => x.JobId == t.Id).ToArray();
             if (t.State == PassengerTransferState.Delivered)
@@ -131,6 +140,12 @@ public static class PassengerTransferKernel
     public static void ValidatePayment(EconomyWorld world, PassengerTransfer t, FinancialTransaction payment)
     {
         var player = world.Players.Single(x => x.Id == t.PlayerId);
+        if(t.ContractPayment is {} fee)
+        {
+            if(t.State!=PassengerTransferState.Delivered||t.Flight?.DeliveryProof is not {} proof||payment.Kind!=FinancialTransactionKind.PassengerContractPayment||payment.Wage is not null||payment.Amount!=fee||payment.FromEntityId!=t.EmployerId||payment.ToEntityId!=t.PlayerId||payment.EvidenceId!=proof.EvidenceId||payment.OccurredUtc!=proof.ReadyUtc||payment.CurrencyCode!=player.CurrencyCode||payment.Id!=EconomyIds.Derive("passenger-payment-",t.Id))
+                throw new InvalidDataException("Passenger contract lacks its single qualified payment.");
+            return;
+        }
         if (t.State != PassengerTransferState.Delivered || payment.Kind != FinancialTransactionKind.PilotWage || payment.Wage != t.CompletedWage ||
             payment.Id != EconomyIds.Derive("wage-", t.Flight!.Id) || payment.EvidenceId != t.Flight.DeliveryProof!.EvidenceId ||
             payment.SiteId is not null || payment.FromEntityId != t.EmployerId || payment.ToEntityId != t.PlayerId ||
@@ -139,13 +154,14 @@ public static class PassengerTransferKernel
             throw new InvalidDataException("Passenger wage audit/payment is inconsistent.");
     }
 
-    public static EconomyTransition Accept(EconomyWorld world, string id, string type, DateTimeOffset utc)
+    public static EconomyTransition Accept(EconomyWorld world, string id, string type, DateTimeOffset utc,Guid? independentAirframe=null)
     {
         world.EnsureValid(); var t = world.PassengerTransfers.Single(x => x.Id == id);
         if (t.State is PassengerTransferState.Reserved or PassengerTransferState.Boarded or PassengerTransferState.Delivered) return new(world, false);
         if (t.State != PassengerTransferState.Offered || utc < t.OfferedUtc || utc >= t.ExpiresUtc || !t.EligibleAircraftTypes.Contains(type))
             throw new InvalidOperationException("Choose an eligible aircraft for an available passenger transfer.");
-        return Replace(world, t with { State = PassengerTransferState.Reserved, AcceptedUtc = utc, AircraftTypeId = type });
+        if(t.ContractPayment is not null&&(independentAirframe is not {} idAccess||!AircraftMarketKernel.HasAccess(world,idAccess)))throw new InvalidOperationException("Independent aircraft access is required for a freelance passenger commitment.");
+        return Replace(world, t with { State = PassengerTransferState.Reserved, AcceptedUtc = utc, AircraftTypeId = type,IndependentAirframeId=independentAirframe });
     }
 
     public static EconomyTransition Board(EconomyWorld world, string id, FlightAttempt flight, Guid? airframeId = null)
@@ -175,14 +191,15 @@ public static class PassengerTransferKernel
                 throw new InvalidOperationException("Passenger unloading receipt does not qualify at the destination.");
         }
         var employer = world.Businesses.Single(x => x.Id == t.EmployerId);
-        var wage = new PilotWage(t.Flight.Id, t.EmployerId, employer.Name, t.Flight.VerifiedAirborneTicks, t.HourlyRate).EnsureValid();
+        var wage = t.ContractPayment is null?new PilotWage(t.Flight.Id, t.EmployerId, employer.Name, t.Flight.VerifiedAirborneTicks, t.HourlyRate).EnsureValid():null;
         var player = world.Players.Single(x => x.Id == t.PlayerId);
-        var payment = new FinancialTransaction(EconomyIds.Derive("wage-", t.Flight.Id), FinancialTransactionKind.PilotWage, t.Id, proof.EvidenceId,
-            t.EmployerId, t.PlayerId, wage.Amount, player.CurrencyCode, proof.ReadyUtc) { Wage = wage };
+        var payment = new FinancialTransaction(t.ContractPayment is null?EconomyIds.Derive("wage-", t.Flight.Id):EconomyIds.Derive("passenger-payment-",t.Id), t.ContractPayment is null?FinancialTransactionKind.PilotWage:FinancialTransactionKind.PassengerContractPayment, t.Id, proof.EvidenceId,
+            t.EmployerId, t.PlayerId, t.ContractPayment??wage!.Amount, player.CurrencyCode, proof.ReadyUtc) { Wage = wage };
         var updated = t with { State = PassengerTransferState.Delivered, DisembarkedUtc = utc, CompletedWage = wage,
             Flight = t.Flight with { State = FlightAttemptState.Delivered, DeliveredUtc = proof.ReadyUtc } };
         var interim = world with { PassengerTransfers = world.PassengerTransfers.Select(x => x.Id == id ? updated : x).ToArray(),
             FinancialLedger = world.FinancialLedger.Append(payment).ToArray() };
+        interim=PlayerCompanyKernel.Settle(interim,id,proof.ReadyUtc);
         return new((interim with { Revision = world.Revision + 1, Players = interim.Players.Select(x => x.Id == player.Id
             ? x with { CachedBalance = EconomyLedger.Balance(interim, x.Id, x.CurrencyCode) } : x).ToArray() }).EnsureValid(), true);
     }

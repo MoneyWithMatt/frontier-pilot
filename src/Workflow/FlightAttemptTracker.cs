@@ -101,7 +101,7 @@ public sealed partial class FlightAttemptTracker : IFlightAttemptTracker
         var job=world!.Jobs.Single(x=>x.Id==flight.JobId);
         if(world.LogisticsContracts.Any(x=>x.JobId==job.Id))return null;
         var employer=world.Businesses.Single(x=>x.Id==job.EmployerBusinessId);
-        return employer.PilotHourlyRate is {} rate?new(flight.WageFlightId??flight.Id,employer.Id,employer.Name,flight.VerifiedAirborneTicks,rate):null;
+        return employer.PilotHourlyRate is {} rate?new(flight.WageFlightId??flight.Id,employer.Id,employer.Name,flight.VerifiedAirborneTicks,rate){TipRate=employer.PilotTipRate}:null;
     }
     private DateTimeOffset? stationarySince, lastSampleUtc, lastValidSampleUtc;
     private bool connected;
@@ -1092,6 +1092,8 @@ public sealed partial class FlightAttemptTracker : IFlightAttemptTracker
     {
         var authored = AdditionalLocationResolver?.Invoke(locationId) ?? catalogue.Locations.SingleOrDefault(x => x.StableId == locationId);
         if (authored?.ApproximateCoordinates is { } coordinates) return coordinates;
+        var declared=world?.AirportDevelopments.Select(d=>d.Endpoint).Concat(world.RegisteredAirports.Select(a=>a.Endpoint)).DistinctBy(e=>e.Id).SingleOrDefault(e=>e.Id==locationId);
+        if(declared is not null)return new(declared.Latitude,declared.Longitude);
         var site = world?.Sites.SingleOrDefault(x => x.LocationId == locationId) ??
             throw new InvalidDataException("Flight route location has no trustworthy configured coordinates.");
         return new(site.Latitude, site.Longitude);
@@ -1100,6 +1102,8 @@ public sealed partial class FlightAttemptTracker : IFlightAttemptTracker
     private string PlaceName(string locationId)
     {
         if (locationId == EmployedCargoPrototype.ErosId) return "Eros (FYWE)";
+        var declared=world?.AirportDevelopments.Select(d=>d.Endpoint).Concat(world.RegisteredAirports.Select(a=>a.Endpoint)).DistinctBy(e=>e.Id).SingleOrDefault(e=>e.Id==locationId);
+        if(declared is not null)return declared.Name;
         var authored = AdditionalLocationResolver?.Invoke(locationId) ?? catalogue.Locations.SingleOrDefault(x => x.StableId == locationId);
         if (authored is not null) return authored.Name + (authored.AirportIdentifier.Value is { } code ? " (" + code + ")" : "");
         var site = world?.Sites.SingleOrDefault(x => x.LocationId == locationId) ??

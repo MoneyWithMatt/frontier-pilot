@@ -8,6 +8,7 @@ public sealed record IndependentAircraft(string ListingId, Guid AirframeId, stri
     bool Rental, decimal HourlyRate, decimal Deposit, double BilledSeconds = 0, decimal Accrued = 0,
     decimal Paid = 0, DateTimeOffset? ReturnedUtc = null)
 {
+    public string? CompanyId {get;init;}
     public decimal Debt => Accrued - Paid;
 }
 
@@ -33,7 +34,7 @@ public static class AircraftMarketKernel
         return new((w with {Revision=w.Revision+1, Businesses=businesses, AircraftListings=listings}).EnsureValid(), true);
     }
 
-    public static EconomyTransition Acquire(EconomyWorld w, string listingId, string playerId, DateTimeOffset utc, decimal rentalDeposit)
+    public static EconomyTransition Acquire(EconomyWorld w, string listingId, string playerId, DateTimeOffset utc, decimal rentalDeposit,string? companyId=null)
     {
         w.EnsureValid();
         var existing = w.IndependentAircraft.SingleOrDefault(x => x.ListingId == listingId);
@@ -46,13 +47,15 @@ public static class AircraftMarketKernel
         if (!l.Enabled) throw new InvalidOperationException(l.Limitations);
         if (utc == default || rentalDeposit <= 0) throw new InvalidDataException("Invalid agreement.");
         var player = w.Players.Single(x => x.Id == playerId);
+        var payer=companyId is null?playerId:PlayerCompanyKernel.Owned(w,companyId).Id;
+        if(companyId is not null&&l.Kind==AircraftOfferKind.Rental)throw new InvalidOperationException("Company aircraft purchases are supported; rental agreements remain personal.");
         if (w.IndependentAircraft.Any(x => x.PlayerId == playerId && x.Debt > 0)) throw new InvalidOperationException("Settle outstanding rental charges first.");
         var amount = l.Kind == AircraftOfferKind.Rental ? rentalDeposit : l.Price;
-        if (PlayerLogisticsKernel.AvailableFunds(w,playerId,player.CurrencyCode) < amount) throw new InvalidOperationException("Insufficient unreserved funds for this aircraft.");
-        var a = new IndependentAircraft(l.Id,l.AirframeId,playerId,utc,l.Kind==AircraftOfferKind.Rental,l.HourlyRate,l.Kind==AircraftOfferKind.Rental?amount:0);
+        if (PlayerLogisticsKernel.AvailableFunds(w,payer,player.CurrencyCode) < amount) throw new InvalidOperationException("Insufficient unreserved funds for this aircraft.");
+        var a = new IndependentAircraft(l.Id,l.AirframeId,playerId,utc,l.Kind==AircraftOfferKind.Rental,l.HourlyRate,l.Kind==AircraftOfferKind.Rental?amount:0){CompanyId=companyId};
         var next = w with {IndependentAircraft=w.IndependentAircraft.Append(a).ToArray()};
         next = Transfer(next, "aircraft-acquire-"+l.Id, l.Kind==AircraftOfferKind.Rental?FinancialTransactionKind.AircraftRentalDeposit:FinancialTransactionKind.AircraftPurchase,
-            l.Id,playerId,Dealer,amount,utc);
+            l.Id,payer,Dealer,amount,utc);
         return new((next with {Revision=w.Revision+1}).EnsureValid(),true);
     }
 
@@ -83,7 +86,7 @@ public static class AircraftMarketKernel
     public static bool Committed(EconomyWorld w, Guid id) =>
         w.Jobs.Any(j=>j.IndependentAirframeId==id&&j.State==EconomyJobState.Accepted) ||
         w.CargoAirframes.Any(m=>m.AirframeId==id&&(m.Cargo.Length>0||m.Pending is not null||m.Legs.Any(l=>l.SettledUtc is null))) ||
-        w.PassengerTransfers.Any(t=>t.AirframeId==id&&t.State is PassengerTransferState.Reserved or PassengerTransferState.Boarded);
+        w.PassengerTransfers.Any(t=>(t.AirframeId==id||t.IndependentAirframeId==id)&&t.State is PassengerTransferState.Reserved or PassengerTransferState.Boarded);
 
     public static EconomyTransition Return(EconomyWorld w, Guid id, DateTimeOffset utc)
     {
@@ -102,7 +105,7 @@ public static class AircraftMarketKernel
 
     private static EconomyWorld Transfer(EconomyWorld w,string id,FinancialTransactionKind kind,string evidence,string from,string to,decimal amount,DateTimeOffset utc)
     {
-        var player=w.Players.Single(x=>x.Id==from||x.Id==to);
+        var player=w.Players.Single(x=>x.Id==EmployedCargoPrototype.PlayerId);
         var next=w with {FinancialLedger=w.FinancialLedger.Append(new(id,kind,null,evidence,from,to,amount,player.CurrencyCode,utc)).ToArray()};
         return next with {Players=next.Players.Select(x=>x.Id==player.Id?x with {CachedBalance=EconomyLedger.Balance(next,x.Id,x.CurrencyCode)}:x).ToArray()};
     }
@@ -125,7 +128,8 @@ public static class AircraftMarketKernel
             if(l is null||a.AirframeId!=l.AirframeId||!w.Players.Any(x=>x.Id==a.PlayerId)||a.AcquiredUtc==default||a.ReturnedUtc<a.AcquiredUtc||a.Rental!=(l.Kind==AircraftOfferKind.Rental)||a.HourlyRate!=l.HourlyRate||a.Deposit<0||!double.IsFinite(a.BilledSeconds)||a.BilledSeconds<0||a.Accrued<0||a.Paid<0||a.Paid>a.Accrued||a.Accrued!=decimal.Round((decimal)a.BilledSeconds/3600*a.HourlyRate,2,MidpointRounding.AwayFromZero))
                 throw new InvalidDataException("Invalid aircraft agreement.");
             var acquired=w.FinancialLedger.SingleOrDefault(t=>t.Id=="aircraft-acquire-"+l.Id);
-            if(acquired is null||acquired.Amount!=(a.Rental?a.Deposit:l.Price)||acquired.FromEntityId!=a.PlayerId||acquired.ToEntityId!=Dealer||acquired.EvidenceId!=l.Id||acquired.Kind!=(a.Rental?FinancialTransactionKind.AircraftRentalDeposit:FinancialTransactionKind.AircraftPurchase))throw new InvalidDataException("Aircraft acquisition receipt missing.");
+            if(a.CompanyId is {} company&&(a.Rental||PlayerCompanyKernel.Owned(w,company).OwnerId!=a.PlayerId))throw new InvalidDataException("Company airframe authority is inconsistent.");
+            if(acquired is null||acquired.Amount!=(a.Rental?a.Deposit:l.Price)||acquired.FromEntityId!=(a.CompanyId??a.PlayerId)||acquired.ToEntityId!=Dealer||acquired.EvidenceId!=l.Id||acquired.Kind!=(a.Rental?FinancialTransactionKind.AircraftRentalDeposit:FinancialTransactionKind.AircraftPurchase))throw new InvalidDataException("Aircraft acquisition receipt missing.");
             var charges=w.FinancialLedger.Where(t=>t.Kind==FinancialTransactionKind.AircraftRentalCharge&&t.EvidenceId==l.Id).Sum(t=>t.Amount);
             if(a.Paid!=Math.Min(a.Accrued,a.Deposit)+charges)throw new InvalidDataException("Rental billing audit differs from payment.");
             var refunds=w.FinancialLedger.Where(t=>t.Kind==FinancialTransactionKind.AircraftRentalRefund&&t.EvidenceId==l.Id).ToArray();
@@ -159,7 +163,7 @@ public static class AircraftMarketKernel
     {
         var a=w.IndependentAircraft.SingleOrDefault(x=>x.ListingId==t.EvidenceId)??throw new InvalidDataException("Aircraft transaction has no agreement.");
         if(t.JobId is not null||t.SiteId is not null||t.CurrencyCode!=w.Players.Single(p=>p.Id==a.PlayerId).CurrencyCode||
-            (t.Kind==FinancialTransactionKind.AircraftRentalRefund?(t.FromEntityId!=Dealer||t.ToEntityId!=a.PlayerId||a.ReturnedUtc is null||t.Amount!=Math.Max(0,a.Deposit-a.Accrued)):(t.FromEntityId!=a.PlayerId||t.ToEntityId!=Dealer)))
+            (t.Kind==FinancialTransactionKind.AircraftRentalRefund?(t.FromEntityId!=Dealer||t.ToEntityId!=a.PlayerId||a.ReturnedUtc is null||t.Amount!=Math.Max(0,a.Deposit-a.Accrued)):(t.FromEntityId!=(a.CompanyId??a.PlayerId)||t.ToEntityId!=Dealer)))
             throw new InvalidDataException("Invalid aircraft financial transaction.");
     }
 }

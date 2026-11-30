@@ -23,14 +23,16 @@ public sealed class PlayableAlphaTests : IDisposable
     public async Task TwoHoursOfEachCareerUnlocksRentalWithoutOwnershipOrResignation(string career,decimal rate,string type)
     {
         var h=await PilotWageTests.Harness.Create(career);await Fly(h,7200);
-        var w=(await h.Economy.LoadAsync())!;Assert.Equal(2*rate,w.Players.Single().CachedBalance);
+        var w=(await h.Economy.LoadAsync())!;var earned=2*rate+(career=="Safari"?80:0);Assert.Equal(earned,w.Players.Single().CachedBalance);
+        Assert.Equal(2*rate,Assert.Single(w.FinancialLedger.Where(t=>t.Kind==FinancialTransactionKind.PilotWage)).Amount);
+        if(career=="Safari")Assert.Equal(80,Assert.Single(w.FinancialLedger.Where(t=>t.Kind==FinancialTransactionKind.SafariTip)).Amount);
         var fleet=Fleet();var market=new AircraftMarketService(h.Economy,fleet,()=>[new("Synthetic","TEST",type)]);
         await market.RefreshAsync();var listings=market.World!.AircraftListings.ToArray();
         await market.RefreshAsync();Assert.Equal(listings,market.World!.AircraftListings);
         Assert.Empty(market.World.IndependentAircraft);
         var l=listings.Single(x=>x.TypeId==type&&x.Kind==AircraftOfferKind.Rental);
         await market.AcquireAsync(l.Id);var a=Assert.Single(market.World.IndependentAircraft);
-        Assert.True(a.Rental);Assert.Equal(600,a.Deposit);Assert.Equal(2*rate-600,market.World.Players.Single().CachedBalance);
+        Assert.True(a.Rental);Assert.Equal(600,a.Deposit);Assert.Equal(earned-600,market.World.Players.Single().CachedBalance);
         Assert.Equal(h.Employer.Id,market.World.Players.Single().EmployerBusinessId);
         Assert.Equal(AircraftMarketKernel.Dealer,fleet.FindAirframe(a.AirframeId)!.OwnerEntityId);
         Assert.True(AircraftMarketKernel.HasAccess(market.World,a.AirframeId));

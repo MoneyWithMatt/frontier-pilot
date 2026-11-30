@@ -27,6 +27,11 @@ public sealed record AircraftAccessRow(IndependentAircraft Access,AircraftMarket
 
 public sealed class AlphaProgressionViewModel : INotifyPropertyChanged
 {
+    public PassengerTransfersViewModel? PassengerJobs {get;set;}
+    public OffshoreMissionsViewModel? ObservationJobs {get;set;}
+    public IReadOnlyList<PlayerCompany> PurchasingCompanies=>market.World?.PlayerCompanies??[];
+    private PlayerCompany? purchasingCompany;
+    public PlayerCompany? PurchasingCompany {get=>purchasingCompany;set{purchasingCompany=value;PropertyChanged?.Invoke(this,new(nameof(PurchasingCompany)));}}
     private readonly AircraftMarketService market;
     private readonly FreelanceJobsService jobs;
     private readonly AircraftFleetViewModel fleet;
@@ -37,7 +42,7 @@ public sealed class AlphaProgressionViewModel : INotifyPropertyChanged
     {
         this.market=market;this.jobs=jobs;this.fleet=fleet;this.refreshJobs=refreshJobs;
         RefreshCommand=new(()=>_=RefreshAsync(),()=>!busy);
-        AcquireCommand=new(()=>_=Run(async()=>{await market.AcquireAsync(SelectedListing!.Listing.Id);await refreshJobs();}),()=>!busy&&SelectedListing is {Available:true,Listing.Enabled:true});
+        AcquireCommand=new(()=>_=Run(async()=>{await market.AcquireAsync(SelectedListing!.Listing.Id,companyId:PurchasingCompany?.Id);await refreshJobs();}),()=>!busy&&SelectedListing is {Available:true,Listing.Enabled:true});
         ReturnCommand=new(()=>_=Run(()=>market.ReturnAsync(SelectedAccess!.Id)),()=>!busy&&SelectedAccess is {Access.Rental:true,Access.ReturnedUtc:null});
         AcceptCommand=new(()=>_=Run(async()=>{await market.RefreshAsync();await jobs.AcceptAsync(SelectedOffer!.JobId);await refreshJobs();}),()=>!busy&&CanFreelance&&SelectedOffer is not null);
     }

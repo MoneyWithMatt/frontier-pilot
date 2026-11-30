@@ -21,13 +21,14 @@ public sealed record OffshoreMission(string Id, string EmployerId, string Player
     long AirborneTicks = 0, double ObservationSeconds = 0, bool RecoveryRequired = false,
     FlightPosition? LastPosition = null, double? LastSimulationSeconds = null)
 {
+    public decimal? ContractPayment {get;init;}
     public bool RecoveryRequiresBase { get; init; }
     public bool ReturnAreaRequalificationRequired { get; init; }
     public OffshoreMissionKind Kind { get; init; } = OffshoreMissionKind.Observation;
     public bool Active => State is not (OffshoreMissionState.Offered or OffshoreMissionState.Completed or OffshoreMissionState.Expired);
     public string Route => Base.Name + " → " + Area.Name + " → " + Base.Name;
     public string AircraftRequirement => "Cirrus Vision Jet · selected employer airframe and exact MSFS binding";
-    public string WageDisplay => DollarDisplay.Format(HourlyRate) + " / verified airborne hour";
+    public string WageDisplay => ContractPayment is {} fee?DollarDisplay.Format(fee)+" · freelance contract":DollarDisplay.Format(HourlyRate) + " / verified airborne hour";
     public string ObservationDisplay => $"{Math.Min(ObservationSeconds, Area.ObservationSeconds):0} / {Area.ObservationSeconds} seconds · {Area.RadiusNauticalMiles:0.#} NM area";
     public PilotWage Wage(string employerName) => new(Id, EmployerId, employerName, AirborneTicks, HourlyRate);
     public OffshoreMission EnsureValid()
@@ -35,7 +36,7 @@ public sealed record OffshoreMission(string Id, string EmployerId, string Player
         EconomyValidation.Id(Id, "offshore mission"); EconomyValidation.Id(EmployerId, "mission employer"); EconomyValidation.Id(PlayerId, "mission pilot");
         EconomyValidation.Text(Title, "mission title", 160); EconomyValidation.Text(Purpose, "mission purpose", 400);
         Base.EnsureValid(); Area.Validate();
-        if (!Base.CanGenerate || Kind != OffshoreMissionKind.Observation || !Enum.IsDefined(State) || HourlyRate <= 0 ||
+        if (ContractPayment is <=0 || !Base.CanGenerate || Kind != OffshoreMissionKind.Observation || !Enum.IsDefined(State) || HourlyRate <= 0 ||
             OfferedUtc == default || ExpiresUtc <= OfferedUtc || AirborneTicks < 0 || !double.IsFinite(ObservationSeconds) ||
             ObservationSeconds < 0 || ObservationSeconds > Area.ObservationSeconds)
             throw new InvalidDataException("Invalid offshore mission policy/progress.");
@@ -96,8 +97,8 @@ public static class OffshoreMissionKernel
             throw new InvalidOperationException("Return and stop at base with fresh qualified tracking before completing.");
         var wage = m.Wage(w.Businesses.Single(x => x.Id == m.EmployerId).Name).EnsureValid();
         var player = w.Players.Single(x => x.Id == m.PlayerId);
-        var entry = new FinancialTransaction(EconomyIds.Derive("offshore-wage-", m.Id), FinancialTransactionKind.OffshoreMissionWage,
-            null, m.Id, m.EmployerId, m.PlayerId, wage.Amount, player.CurrencyCode, utc) { Wage = wage };
+        var entry = new FinancialTransaction(EconomyIds.Derive(m.ContractPayment is null?"offshore-wage-":"offshore-contract-", m.Id), m.ContractPayment is null?FinancialTransactionKind.OffshoreMissionWage:FinancialTransactionKind.OffshoreContractPayment,
+            null, m.Id, m.EmployerId, m.PlayerId, m.ContractPayment??wage.Amount, player.CurrencyCode, utc) { Wage = m.ContractPayment is null?wage:null };
         var updated = w with { Revision = w.Revision + 1,
             OffshoreMissions = w.OffshoreMissions.Select(x => x.Id == id ? m with { State = OffshoreMissionState.Completed, CompletedUtc = utc } : x).ToArray(),
             FinancialLedger = w.FinancialLedger.Append(entry).ToArray() };
@@ -114,16 +115,21 @@ public static class OffshoreMissionKernel
         foreach (var m in w.OffshoreMissions)
         {
             m.EnsureValid();
-            if (!w.Players.Any(p => p.Id == m.PlayerId && p.EmployerBusinessId == m.EmployerId) ||
-                w.Businesses.SingleOrDefault(b => b.Id == m.EmployerId)?.PilotHourlyRate != m.HourlyRate)
+            if (!w.Players.Any(p => p.Id == m.PlayerId && (m.ContractPayment is not null||p.EmployerBusinessId == m.EmployerId)) ||
+                m.ContractPayment is null&&w.Businesses.SingleOrDefault(b => b.Id == m.EmployerId)?.PilotHourlyRate != m.HourlyRate)
                 throw new InvalidDataException("Offshore mission employer/wage differs from the career.");
-            var entries = w.FinancialLedger.Where(t => t.Kind == FinancialTransactionKind.OffshoreMissionWage && t.EvidenceId == m.Id).ToArray();
+            var entries = w.FinancialLedger.Where(t => t.Kind is FinancialTransactionKind.OffshoreMissionWage or FinancialTransactionKind.OffshoreContractPayment && t.EvidenceId == m.Id).ToArray();
             if (entries.Length != (m.State == OffshoreMissionState.Completed ? 1 : 0)) throw new InvalidDataException("Mission completion and wage receipt disagree.");
         }
     }
     public static void ValidateWage(EconomyWorld w, FinancialTransaction t)
     {
         var m = w.OffshoreMissions.SingleOrDefault(x => x.Id == t.EvidenceId);
+        if(m?.ContractPayment is {} fee)
+        {
+            if(m.State!=OffshoreMissionState.Completed||t.Kind!=FinancialTransactionKind.OffshoreContractPayment||t.Amount!=fee||t.Wage is not null||t.Id!=EconomyIds.Derive("offshore-contract-",m.Id)||t.FromEntityId!=m.EmployerId||t.ToEntityId!=m.PlayerId||t.OccurredUtc!=m.CompletedUtc)throw new InvalidDataException("Observation contract payment lacks its qualified return.");
+            return;
+        }
         if (m?.State != OffshoreMissionState.Completed || t.JobId is not null || t.SiteId is not null ||
             t.Id != EconomyIds.Derive("offshore-wage-", m.Id) || t.FromEntityId != m.EmployerId || t.ToEntityId != m.PlayerId ||
             t.OccurredUtc != m.CompletedUtc || t.Wage != m.Wage(w.Businesses.Single(b => b.Id == m.EmployerId).Name) ||

@@ -50,7 +50,7 @@ public static class CompanyEmployment
         if(world.Players.Single(x=>x.Id==EmployedCargoPrototype.PlayerId).EmployerBusinessId!=employer.Id)
             throw new IOException("Career employer differs from the saved economy. Both files were preserved.");
         var origin=destinations.Base(employer);
-        var businesses=world.Businesses.Select(x=>x.Id==employer.Id?x with {PilotHourlyRate=employer.HourlyWage}:x).ToArray();
+        var businesses=world.Businesses.Select(x=>x.Id==employer.Id?x with {PilotHourlyRate=employer.HourlyWage,PilotTipRate=employer.Category=="Safari"?new EnterprisePolicy().SafariTipPercent:0}:x).ToArray();
         var locations=world.Locations.ToList();var resources=world.Resources.ToList();var needs=world.Needs.ToList();
         var definitions=world.RecurringDemand.ToList();
         var eligible=destinations.Diagnose(employer.Category).Where(x=>x.Enabled).ToArray();

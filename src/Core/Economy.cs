@@ -10,14 +10,14 @@ public enum EconomicLocationStatus { PrototypeOnly, ResearchCandidate, MsfsVerif
 public enum TransportRequirementState { Open, Reserved, Fulfilled, Cancelled }
 public enum EconomyJobState { Offered, Accepted, RoadInTransit, Completed, Cancelled, Forfeited, Expired }
 public enum ShipmentState { Available, Reserved, InTransit, Delivered, Consumed, Sold, Cancelled, Loaded, Forfeited }
-public enum FinancialTransactionKind { JobPayment, SiteFounding, LogisticsCargoPurchase, LogisticsSaleRevenue, RoadTransportCost, PilotWage, AircraftMaintenance, CargoLegWage, OffshoreMissionWage, AircraftPurchase, AircraftRentalDeposit, AircraftRentalCharge, AircraftRentalRefund }
-public enum InventoryTransactionKind { LegacyOpeningBalance, SystemGatewaySupply, ShipmentReserved, DeliveryReceived, OperationInitialStock, OperationConsumption, OperationProduction, ShipmentReservationReleased, PartialDeliveryReceived, PersistentGatewayOpeningStock, PersistentTransferOut, PersistentTransferIn, PlayerContractReserved, PlayerContractReleased, PlayerContractDelivered }
+public enum FinancialTransactionKind { JobPayment, SiteFounding, LogisticsCargoPurchase, LogisticsSaleRevenue, RoadTransportCost, PilotWage, AircraftMaintenance, CargoLegWage, OffshoreMissionWage, AircraftPurchase, AircraftRentalDeposit, AircraftRentalCharge, AircraftRentalRefund, CompanyFounding, CompanyCapital, CompanyServiceRevenue, CompanyPilotExpense, PassengerContractPayment, SafariTip, ConstructionFunding, ConstructionMaterials, ConstructionGroundTransport, OffshoreContractPayment }
+public enum InventoryTransactionKind { LegacyOpeningBalance, SystemGatewaySupply, ShipmentReserved, DeliveryReceived, OperationInitialStock, OperationConsumption, OperationProduction, ShipmentReservationReleased, PartialDeliveryReceived, PersistentGatewayOpeningStock, PersistentTransferOut, PersistentTransferIn, PlayerContractReserved, PlayerContractReleased, PlayerContractDelivered, ConstructionDelivery, ConstructionConsumption }
 public enum ShipmentCargoTransferKind { LoadedToAircraft, UnloadedAtOrigin, UnloadedAtDestination, UnloadedAndForfeited }
 
 public sealed record EconomicLocation(string Id, string Name, EconomicLocationKind Kind, EconomicOwnerKind Owner,
     EconomicLocationStatus Status);
 public sealed record EconomicBusiness(string Id, string Name, EconomicOwnerKind Owner)
-{ public decimal? PilotHourlyRate {get;init;} }
+{ public decimal? PilotHourlyRate {get;init;} public decimal PilotTipRate {get;init;} }
 public sealed record ResourceType(string Id, string Name, string Category, string UnitName);
 public sealed record InventoryBalance(string LocationId, string ResourceId, decimal AvailableQuantity);
 public sealed record CustomerNeed(string Id, string DestinationLocationId, string ResourceId, decimal TargetQuantity);
@@ -99,6 +99,14 @@ public sealed record EconomyWorld(string Id, int Revision, IReadOnlyList<Economi
     IReadOnlyList<EconomyJob> Jobs, IReadOnlyList<Shipment> Shipments,
     IReadOnlyList<FinancialTransaction> FinancialLedger)
 {
+    public DateTimeOffset? ConstructionEnrollmentUtc {get;init;}
+    public IReadOnlyList<Guid> LegacyAirportIds {get;init;}=[];
+    public IReadOnlyList<AirportDevelopment> AirportDevelopments {get;init;}=[];
+    public IReadOnlyList<ConstructionOrder> ConstructionOrders {get;init;}=[];
+    public IReadOnlyList<PlayerCompany> PlayerCompanies { get; init; } = [];
+    public IReadOnlyList<CompanyRoute> CompanyRoutes { get; init; } = [];
+    public IReadOnlyList<CompanyService> CompanyServices { get; init; } = [];
+    public IReadOnlyList<RegisteredEconomicAirport> RegisteredAirports { get; init; } = [];
     public IReadOnlyList<AircraftMarketListing> AircraftListings { get; init; } = [];
     public IReadOnlyList<IndependentAircraft> IndependentAircraft { get; init; } = [];
     public IReadOnlyList<PassengerTransfer> PassengerTransfers { get; init; } = [];
@@ -307,6 +315,8 @@ public sealed record EconomyWorld(string Id, int Revision, IReadOnlyList<Economi
         CargoJourneyKernel.Validate(this);
         OffshoreMissionKernel.Validate(this);
         AircraftMarketKernel.Validate(this);
+        PlayerCompanyKernel.Validate(this);
+        AirportDevelopmentKernel.Validate(this);
         foreach (var x in FinancialLedger)
         {
             if(x.Kind is not (FinancialTransactionKind.PilotWage or FinancialTransactionKind.CargoLegWage or FinancialTransactionKind.OffshoreMissionWage) && x.Wage is not null)throw new InvalidDataException("Only wage entries may contain wage audit details.");
@@ -315,8 +325,12 @@ public sealed record EconomyWorld(string Id, int Revision, IReadOnlyList<Economi
             if(x.Kind is FinancialTransactionKind.PilotWage or FinancialTransactionKind.CargoLegWage or FinancialTransactionKind.OffshoreMissionWage)EconomyValidation.NonNegative(x.Amount,"wage amount");
             else EconomyValidation.Positive(x.Amount, "transaction amount"); EconomyValidation.Currency(x.CurrencyCode);
             if (x.OccurredUtc == default) throw new InvalidDataException("Financial transaction timestamp is missing.");
+            if(x.Kind==FinancialTransactionKind.SafariTip){PilotTips.Validate(this,x);continue;}
+            if(x.Kind is FinancialTransactionKind.ConstructionFunding or FinancialTransactionKind.ConstructionMaterials or FinancialTransactionKind.ConstructionGroundTransport){AirportDevelopmentKernel.ValidateEntry(this,x);continue;}
+            if(x.Kind==FinancialTransactionKind.PassengerContractPayment){PassengerTransferKernel.ValidatePayment(this,PassengerTransfers.Single(t=>t.Id==x.JobId),x);continue;}
+            if(x.Kind is FinancialTransactionKind.CompanyFounding or FinancialTransactionKind.CompanyCapital or FinancialTransactionKind.CompanyServiceRevenue or FinancialTransactionKind.CompanyPilotExpense) { PlayerCompanyKernel.ValidateEntry(this,x); continue; }
             if (x.Kind == FinancialTransactionKind.CargoLegWage) { CargoJourneyKernel.ValidateWage(this, x); continue; }
-            if (x.Kind == FinancialTransactionKind.OffshoreMissionWage) { OffshoreMissionKernel.ValidateWage(this, x); continue; }
+            if (x.Kind is FinancialTransactionKind.OffshoreMissionWage or FinancialTransactionKind.OffshoreContractPayment) { OffshoreMissionKernel.ValidateWage(this, x); continue; }
             if (x.Kind == FinancialTransactionKind.PilotWage && PassengerTransfers.SingleOrDefault(t => t.Id == x.JobId) is {} passenger)
             {
                 PassengerTransferKernel.ValidatePayment(this, passenger, x);
@@ -702,9 +716,11 @@ public static class EconomyKernel
         if (updatedShipment.State == ShipmentState.Delivered)
         {
             var contract = world.LogisticsContracts.SingleOrDefault(x => x.JobId == job.Id);
+            if(contract is not null)changedWorld=PlayerLogisticsKernel.SettleAir(changedWorld,contract.Id,updatedShipment.DeliveryEvidenceId!,updatedShipment.DeliveredUtc!.Value);
+            changedWorld = PlayerCompanyKernel.Settle(changedWorld,job.Id,updatedShipment.DeliveredUtc!.Value);
             changedWorld = contract is null
                 ? EconomyJobBoard.Maintain(changedWorld, supplied.OccurredUtc, incrementRevision: false).World
-                : PlayerLogisticsKernel.SettleAir(changedWorld, contract.Id, updatedShipment.DeliveryEvidenceId!, updatedShipment.DeliveredUtc!.Value);
+                : changedWorld;
         }
         return new((changedWorld with { Revision = world.Revision + 1 }).EnsureValid(), true);
     }
@@ -794,8 +810,10 @@ public static class EconomyKernel
             shipment.DestinationLocationId, shipment.ResourceId, remainingDelivery, job.Id, evidence.VerifiedUtc, "Verified shipment received into customer inventory.");
         var deliveredWorld = world with { Inventories = inventories, Requirements = requirements, Jobs = jobs,
             Shipments = shipments, FinancialLedger = ledger, Players = players, InventoryLedger = [.. world.InventoryLedger, inventoryTransaction] };
+        if(contract is not null)deliveredWorld=PlayerLogisticsKernel.SettleAir(deliveredWorld,contract.Id,evidence.Id,evidence.VerifiedUtc);
+        deliveredWorld = PlayerCompanyKernel.Settle(deliveredWorld,job.Id,evidence.VerifiedUtc);
         deliveredWorld = contract is null ? EconomyJobBoard.Maintain(deliveredWorld, evidence.VerifiedUtc, incrementRevision: false).World
-            : PlayerLogisticsKernel.SettleAir(deliveredWorld, contract.Id, evidence.Id, evidence.VerifiedUtc);
+            : deliveredWorld;
         var next = deliveredWorld with { Revision = world.Revision + 1 };
         return new(next.EnsureValid(), true);
     }

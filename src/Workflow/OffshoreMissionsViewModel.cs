@@ -22,7 +22,7 @@ public sealed class OffshoreMissionsViewModel : INotifyPropertyChanged
     public IReadOnlyList<OffshoreMission> Missions => service.Missions;
     public IReadOnlyList<OffshorePlatform> Platforms => OffshorePlatformRegistry.Platforms;
     public OffshoreMission? Selected { get => service.Selected; set { if (value is not null) { service.SelectedId = value.Id; Notify(); } } }
-    public string WagePolicy => $"{DollarDisplay.Format(service.HourlyRate)} / verified airborne hour · one flight assignment at a time · no per-job reward";
+    public string WagePolicy => service.FreelanceMode?"Independent observation contract: payment displayed per mission, after qualified outbound flight, continuous observation and return. No employment salary for this flight.":$"{DollarDisplay.Format(service.HourlyRate)} / verified airborne hour · one flight assignment at a time · no per-job reward";
     public string AreaStatus => Selected is {} m ? $"{m.Area.Name} · {m.Area.RadiusNauticalMiles:0.#} NM radius · {m.Area.ObservationSeconds / 60d:0.#} minutes continuously airborne" : "Select an observation mission.";
     public string AreaCoordinates => Selected is {} m ? FormattableString.Invariant($"Area centre: {m.Area.Latitude:0.000000}, {m.Area.Longitude:0.000000} · WGS84 decimal degrees") : "";
     public string AreaDistance => double.IsNaN(service.AreaDistance) ? "Connect tracking for operating-area distance." :

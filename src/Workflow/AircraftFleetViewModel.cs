@@ -60,7 +60,7 @@ public sealed class AircraftFleetViewModel : INotifyPropertyChanged
                 var existing=fleet.Aircraft.SingleOrDefault(a=>a.Id==access.AirframeId);
                 if(existing is not null)
                 {
-                    if(existing.OwnerEntityId!=(access.Rental?AircraftMarketKernel.Dealer:access.PlayerId)||existing.CompanyTypeId!=l.TypeId)
+                    if(existing.OwnerEntityId!=(access.Rental?AircraftMarketKernel.Dealer:access.CompanyId??access.PlayerId)||existing.CompanyTypeId!=l.TypeId)
                         throw new IOException("Market GUID conflicts with an existing fleet record. Both stores preserved.");
                     continue;
                 }
@@ -68,7 +68,7 @@ public sealed class AircraftFleetViewModel : INotifyPropertyChanged
                 var identity=AircraftConditionRecord.Create(registration,l.Model,l.TypeId,"Unbound market aircraft") with {AirframeId=access.AirframeId};
                 var a=new PhysicalAirframe(identity,registration,access.PlayerId,l.TypeId,[],[],[],[],
                     [new(Guid.NewGuid(),access.AcquiredUtc,"Market acquisition",access.Rental?"Rental access; dealer retains ownership.":"Purchased using authoritative economy receipt.")])
-                    {OwnerEntityId=access.Rental?AircraftMarketKernel.Dealer:access.PlayerId,AssignedPlayerId=playerId,AllocatedTypeName=l.Model};
+                    {OwnerEntityId=access.Rental?AircraftMarketKernel.Dealer:access.CompanyId??access.PlayerId,AssignedPlayerId=playerId,AllocatedTypeName=l.Model};
                 fleet=fleet with {SchemaVersion=2,Aircraft=fleet.Aircraft.Append(a).ToArray()};changed=true;
             }
             if(changed){dirty=true;Save();}
@@ -431,7 +431,8 @@ public sealed class AircraftFleetViewModel : INotifyPropertyChanged
     public string? CheckDispatch(FlightAircraftIdentity identity,IReadOnlyList<CargoJobDisplay> jobs)
         => CheckDispatchCore(identity, jobs.Select(j => new DispatchAssignment(j.JobId, j.CompanyAircraftTypeId, j.LoadedCargoKilograms > 0, j.OriginLatitude, j.OriginLongitude)).ToArray());
     public string? CheckPassengerDispatch(FlightAircraftIdentity identity, PassengerTransfer transfer)
-        => CheckDispatchCore(identity, [new(transfer.Id, transfer.AircraftTypeId, false, transfer.Origin.Latitude, transfer.Origin.Longitude)]);
+        => transfer.ContractPayment is null&&independentWorld?.IndependentAircraft.Any(a=>a.AirframeId==Selected?.Id)==true?"Use the assigned employer aircraft for salaried passenger work.": transfer.ContractPayment is not null&&transfer.IndependentAirframeId!=Selected?.Id ? "Select the independently authorized airframe committed to this passenger contract." :
+            CheckDispatchCore(identity, [new(transfer.Id, transfer.AircraftTypeId, false, transfer.Origin.Latitude, transfer.Origin.Longitude)]);
     public string? CheckOffshoreDispatch(FlightAircraftIdentity identity, OffshoreMission mission)
         => CheckDispatchCore(identity, [new(mission.Id, "vision-jet", false, mission.Base.Latitude, mission.Base.Longitude)]);
     public string? CheckOffshoreContinuity(FlightAircraftIdentity identity)

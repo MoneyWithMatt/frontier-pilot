@@ -25,10 +25,10 @@ public sealed class PassengerTransfersViewModel : INotifyPropertyChanged
     public bool Enabled => service.Enabled;
     public bool IsBusy => busy;
     public string Error => error;
-    public string Description => Enabled ? "Offshore specialist transfers / Missionary community visits. Existing career hourly wages are paid once after verified flight and disembarkation. Enter one declared kilogram weight per passenger. Boarding requires an evidenced aircraft configuration and actual payload readback. Platform destinations remain unavailable until live qualification." : "Passenger transfers are available in Offshore and Missionary careers.";
+    public string Description => service.FreelanceMode ? "Independent passenger marketplace: community/medical visits, safari guests, industrial and Offshore airport personnel, and funded company requests. Select your independent aircraft in Fleet. Contract payment replaces salary for this mission. Enter one declared weight per person; real payload boarding requires a reviewed aircraft configuration and readback. Seated visuals and unqualified platforms remain unavailable." : Enabled ? "Offshore specialist transfers / Missionary community visits. Existing career hourly wages are paid once after verified flight and disembarkation. Enter one declared kilogram weight per passenger. Boarding requires an evidenced aircraft configuration and actual payload readback. Platform destinations remain unavailable until live qualification." : "Passenger transfers are available in Offshore and Missionary careers.";
     public string Status => SelectedTransfer?.State switch
     {
-        PassengerTransferState.Delivered => "Transfer completed. Passenger disembarked; hourly wages were paid once.",
+        PassengerTransferState.Delivered => service.FreelanceMode?"Transfer completed. Passengers disembarked; contract and any airline revenue settled once.":"Transfer completed. Passenger disembarked; hourly wages were paid once.",
         PassengerTransferState.Offered => "Choose the company aircraft and reserve this transfer.",
         _ => service.Reason
     };

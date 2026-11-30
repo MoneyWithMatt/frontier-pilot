@@ -145,7 +145,7 @@ public static class CargoJourneyKernel
         {
             var employer=leg.EmployerId!;
             var player = w.Players.Single(x => x.Id == m.PlayerId);
-            var wage = new PilotWage(leg.Id, employer, w.Businesses.Single(x => x.Id == employer).Name, leg.Flight!.VerifiedAirborneTicks, leg.HourlyRate!.Value);
+            var wage = new PilotWage(leg.Id, employer, w.Businesses.Single(x => x.Id == employer).Name, leg.Flight!.VerifiedAirborneTicks, leg.HourlyRate!.Value){TipRate=w.Businesses.Single(x=>x.Id==employer).PilotTipRate};
             var receipt = new FinancialTransaction(EconomyIds.Derive("leg-wage-", leg.Id), FinancialTransactionKind.CargoLegWage, null, leg.Id,
                 employer, m.PlayerId, wage.Amount, player.CurrencyCode, utc) { Wage = wage };
             updated = updated with { FinancialLedger = updated.FinancialLedger.Append(receipt).ToArray() };

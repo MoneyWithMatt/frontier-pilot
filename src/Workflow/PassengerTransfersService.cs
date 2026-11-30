@@ -13,7 +13,8 @@ public sealed class PassengerTransfersService
     private readonly SemaphoreSlim gate = new(1, 1);
     private readonly FlightAttemptTracker.TransportMonitor monitor = new();
     private EconomyWorld? world;
-    public bool Enabled => employer?.Category is "Offshore" or "Missionary";
+    public bool FreelanceMode {get;init;}
+    public bool Enabled => FreelanceMode || employer?.Category is "Offshore" or "Missionary";
     public PassengerPayloadCoordinator? Payload { get; init; }
     private bool payloadContinuity;
     private DateTimeOffset? payloadCheckedUtc;
@@ -26,7 +27,7 @@ public sealed class PassengerTransfersService
     public Func<Guid?>? SelectedAirframe { get; init; }
     public Func<CancellationToken, Task>? BoardingRecoveryGuard { get; init; }
     public string? SelectedId { get; set; }
-    public IReadOnlyList<PassengerTransfer> Transfers => world?.PassengerTransfers ?? [];
+    public IReadOnlyList<PassengerTransfer> Transfers => world?.PassengerTransfers.Where(t=>FreelanceMode?t.ContractPayment is not null:t.ContractPayment is null&&t.EmployerId==employer?.Id).ToArray() ?? [];
     public decimal Balance => world?.Players.Single(x => x.Id == EmployedCargoPrototype.PlayerId).CachedBalance ?? 0;
     public PassengerTransfer? Selected => Transfers.FirstOrDefault(x => x.Id == SelectedId);
     private PassengerTransfer? ObservedTransfer => Transfers.FirstOrDefault(x => x.State == PassengerTransferState.Boarded) ?? Selected;
@@ -67,7 +68,7 @@ public sealed class PassengerTransfersService
                 .Where(a => EmployedPassengerMissions.SupportsType(employer.Category, a.Id)).Select(a => a.Id).ToArray(), Code: x.Identifier))
             .Where(x => x.Origin.CanGenerate && x.Destination.CanGenerate && x.Types.Length > 0).ToArray();
     }
-    private bool RouteEligible(PassengerTransfer transfer, string type) => Routes().Any(x => x.Origin == transfer.Origin && x.Destination == transfer.Destination && x.Types.Contains(type));
+    private bool RouteEligible(PassengerTransfer transfer, string type) => transfer.ContractPayment is not null ? transfer.EligibleAircraftTypes.Contains(type)&&CompanyAircraft.Types.Any(t=>t.Id==type&&t.Enabled) : Routes().Any(x => x.Origin == transfer.Origin && x.Destination == transfer.Destination && x.Types.Contains(type));
 
     public async Task RefreshAsync(CancellationToken token = default)
     {
@@ -75,6 +76,13 @@ public sealed class PassengerTransfersService
         await gate.WaitAsync(token).ConfigureAwait(false);
         try
         {
+            if(FreelanceMode)
+            {
+                if(await store.LoadAsync(token).ConfigureAwait(false) is null)return;
+                world=(await store.ApplyAsync(w=>FreelancePassengerOffers.Configure(w,destinations,utcNow()),token).ConfigureAwait(false)).World;
+                SelectedId=Transfers.FirstOrDefault(t=>t.State==PassengerTransferState.Boarded)?.Id??SelectedId;
+                return;
+            }
             // Uses the existing career initialization and persisted UTC cadence; no parallel world or clock.
             await new EmployedCargoJobsService(store, employer: employer, destinations: destinations, utcNow: utcNow).LoadAsync(token).ConfigureAwait(false);
             var routes = Routes(); var utc = utcNow();
@@ -112,7 +120,7 @@ public sealed class PassengerTransfersService
             var t = w.PassengerTransfers.Single(x => x.Id == SelectedId);
             if (t.State == PassengerTransferState.Offered && (!RouteEligible(t, type) || !CompanyAircraft.Types.Any(x => x.Id == type && x.Enabled)))
                 throw new InvalidOperationException("Both endpoints must permit this enabled passenger aircraft.");
-            var accepted = PassengerTransferKernel.Accept(w, t.Id, type, utcNow());
+            var accepted = PassengerTransferKernel.Accept(w, t.Id, type, utcNow(),FreelanceMode?SelectedAirframe?.Invoke():null);
             if (!accepted.Changed) return accepted;
             var transport = PassengerTransportKernel.Plan(t.Id, t.PassengerCount, true);
             return new((accepted.World with {

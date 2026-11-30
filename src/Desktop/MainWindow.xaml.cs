@@ -82,7 +82,7 @@ public partial class MainWindow : Window
             await Task.WhenAll(model.RefreshAirportsAsync(),model.Tracking.InitializeAsync());
             await model.Jobs.InitializeAsync();
             await model.Progression.RefreshAsync();
-            await model.Passengers.RefreshAsync(); await model.Offshore.RefreshAsync();
+            await model.Passengers.RefreshAsync(); await model.FreelancePassengers.RefreshAsync(); await model.Enterprises.RefreshAsync(); await model.Offshore.RefreshAsync(); await model.FreelanceObservation.RefreshAsync();
             await model.AircraftLoading.InitializeAsync();
             await model.Operations.RefreshAsync();
             if (!model.IsDryRun) worldTimer.Start();
@@ -94,7 +94,7 @@ public partial class MainWindow : Window
         WorldClock.Text = DateTimeOffset.Now.ToString("dd MMM yyyy · HH:mm · 'Local time'");
         if (refreshingWorld || model.IsBusy || model.Jobs.IsBusy || model.Passengers.IsBusy || model.Operations.IsBusy) return;
         refreshingWorld = true;
-        try { await model.Jobs.RefreshLiveAsync(); await model.Progression.RefreshAsync(); await model.Passengers.RefreshAsync(); await model.Offshore.RefreshAsync(); await model.Operations.RefreshAsync(); await model.Fleet.AdvanceMaintenanceAsync(DateTimeOffset.UtcNow); }
+        try { await model.Jobs.RefreshLiveAsync(); await model.Progression.RefreshAsync(); await model.Passengers.RefreshAsync(); await model.FreelancePassengers.RefreshAsync(); await model.Enterprises.RefreshAsync(); await model.Offshore.RefreshAsync(); await model.FreelanceObservation.RefreshAsync(); await model.Operations.RefreshAsync(); await model.Fleet.AdvanceMaintenanceAsync(DateTimeOffset.UtcNow); }
         finally { refreshingWorld = false; }
     }
     private void OpenDependencySetup(object sender,RoutedEventArgs e)
@@ -306,7 +306,7 @@ public partial class MainWindow : Window
         if(!resettingCareer && model.IsBusy){model.Cancel();return;}
         if(!resettingCareer && !MayDiscardEdits())return;
         closingRecording=true;
-        await model.OffshoreDiagnostic.ShutdownAsync(); await model.Offshore.ShutdownAsync(); await model.ConditionRecording.ShutdownAsync();
+        await model.OffshoreDiagnostic.ShutdownAsync(); await model.Offshore.ShutdownAsync(); await model.FreelanceObservation.ShutdownAsync(); await model.ConditionRecording.ShutdownAsync();
             await model.Fleet.ShutdownAsync();
         if(!resettingCareer)await model.Progression.RefreshAsync();
         model.Tracking.Dispose();TrackingMap.Dispose();
@@ -329,7 +329,7 @@ public partial class MainWindow : Window
             var executable=Environment.ProcessPath??throw new IOException("Application executable not found.");
             if(Process.GetProcessesByName(Process.GetCurrentProcess().ProcessName).Any(p=>p.Id!=Environment.ProcessId))
                 throw new IOException("Close other Frontier Pilot instances before deleting a career.");
-            await model.OffshoreDiagnostic.ShutdownAsync(); await model.Offshore.ShutdownAsync(); await model.ConditionRecording.ShutdownAsync();
+            await model.OffshoreDiagnostic.ShutdownAsync(); await model.Offshore.ShutdownAsync(); await model.FreelanceObservation.ShutdownAsync(); await model.ConditionRecording.ShutdownAsync();
             await model.Fleet.ShutdownAsync();
             careerStore.RequestReset(true);resetRequested=true;worldTimer.Stop();resettingCareer=true;
             Process.Start(new ProcessStartInfo(executable,$"--career-reset-wait {Environment.ProcessId}"){UseShellExecute=false});

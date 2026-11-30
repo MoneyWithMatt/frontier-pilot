@@ -24,6 +24,10 @@ public sealed partial class BuilderViewModel : INotifyPropertyChanged
 {
     public AircraftFleetViewModel Fleet { get; }
     public AlphaProgressionViewModel Progression { get; }
+    public EnterpriseViewModel Enterprises {get;}
+    public PassengerTransfersViewModel FreelancePassengers {get;}
+    public OffshoreMissionsViewModel FreelanceObservation {get;}
+    private readonly EnterpriseService enterpriseService;
     private readonly IBuilderServices services;
     private CancellationTokenSource? cancellation;
     private bool busy, checkedReady, siteConfirmed, hasRunway, isPlacingRunway;
@@ -122,6 +126,8 @@ public sealed partial class BuilderViewModel : INotifyPropertyChanged
         var aircraftMarket=new AircraftMarketService(economyStore,Fleet,()=>careerStore?.Load().AircraftBindings??[]);
         var freelance=new FreelanceJobsService(economyStore,sharedPresentation,()=>Fleet.Selected?.Id,[new CareerFreelanceDemandProvider(employerDestinations??new())]);
         Progression=new(aircraftMarket,freelance,Fleet,()=>Jobs.InitializeAsync());
+        enterpriseService=new(economyStore,()=>Airports,sharedPresentation,employerDestinations??new());
+        Enterprises=new(enterpriseService,async()=>{await Jobs.InitializeAsync();await Progression.RefreshAsync();});
         Fleet.FleetChanged+=()=>Progression.RefreshSelection();
         Fleet.MissionEligibilityProvider=()=>Jobs.SelectedOffer is {} job ? $"Selected job {job.JobId}: eligible types {string.Join(", ",Jobs.CompanyAircraftChoices.Select(t=>t.Name))}. Aircraft allocation does not enable unfinished mission capabilities." : "Select an offer in Jobs to inspect eligible company types. Passenger transfers retain their own endpoint/configuration gates.";
         Jobs.PropertyChanged+=(_,e)=>{if(e.PropertyName is nameof(Jobs.SelectedOffer) or nameof(Jobs.CompanyAircraftChoices))Fleet.RefreshMissionEligibility();};
@@ -138,6 +144,12 @@ public sealed partial class BuilderViewModel : INotifyPropertyChanged
                         throw new InvalidOperationException("Resolve the saved cargo load/recovery intent in Aircraft before boarding passengers. Existing cargo is preserved.");
                 } };
         Passengers = new(passengerService, () => { if (!services.IsDryRun && Tracking.ConnectCommand.CanExecute(null)) _ = Tracking.ConnectAsync(); });
+        var independentPassengers=new PassengerTransfersService(economyStore,employer,employerDestinations??new(),()=>careerStore?.Load().AircraftBindings??[])
+        {FreelanceMode=true,SelectedAirframe=()=>Fleet.Selected?.Id,AircraftGuard=Fleet.CheckPassengerDispatch,
+            Payload=new PassengerPayloadCoordinator(economyStore,new FrontierAirportBuilder.MsfsSdk.SimConnectAircraftLoading(),new PassengerAircraftConfigurations(()=>FreelancePassengers?.AircraftPackageDirectory),()=>this.sdkRoot),
+            BoardingRecoveryGuard=passengerService.BoardingRecoveryGuard};
+        FreelancePassengers=new(independentPassengers,()=>{if(!services.IsDryRun&&Tracking.ConnectCommand.CanExecute(null))_=Tracking.ConnectAsync();});
+        Progression.PassengerJobs=FreelancePassengers;
         var offshoreService = new OffshoreMissionsService(economyStore, employer, employerDestinations ?? new(),
             () => careerStore?.Load().AircraftBindings ?? [], () => Fleet.Selected?.Id)
         {
@@ -158,6 +170,11 @@ public sealed partial class BuilderViewModel : INotifyPropertyChanged
         Offshore = new(offshoreService, () => services.IsDryRun
             ? throw new InvalidOperationException("Live Offshore tracking is disabled in dry-run; synthetic tests inject their own source.")
             : new FrontierAirportBuilder.MsfsSdk.LiveAircraftCondition(this.sdkRoot, new OffshoreFlightProfile()));
+        var independentObservation=new OffshoreMissionsService(economyStore,CareerCatalogue.Employers.Single(e=>e.Category=="Offshore"),employerDestinations??new(),()=>careerStore?.Load().AircraftBindings??[],()=>Fleet.Selected?.Id)
+        {FreelanceMode=true,SelectedCompanyType=()=>Fleet.Selected?.CompanyTypeId,DispatchGuard=Fleet.CheckOffshoreDispatch,ContinuityGuard=Fleet.CheckOffshoreContinuity,
+            LiveIdentityGuard=offshoreService.LiveIdentityGuard,LegacyRecoveryGuard=offshoreService.LegacyRecoveryGuard,WorldObserved=Fleet.ReconcileOffshoreHistory};
+        FreelanceObservation=new(independentObservation,()=>services.IsDryRun?throw new InvalidOperationException("Synthetic tests inject isolated observation sources."):new FrontierAirportBuilder.MsfsSdk.LiveAircraftCondition(this.sdkRoot,new OffshoreFlightProfile()));
+        Progression.ObservationJobs=FreelanceObservation;
         OffshoreDiagnostic = new(() => services.IsDryRun
             ? throw new InvalidOperationException("Native diagnostics disabled in dry-run; synthetic tests use an isolated source.")
             : new FrontierAirportBuilder.MsfsSdk.LiveAircraftCondition(this.sdkRoot, new ExperimentalPlatformContactProfile()),
@@ -176,7 +193,8 @@ public sealed partial class BuilderViewModel : INotifyPropertyChanged
         var knownCatalogue = NamibiaLocationCatalogue.Load();
         IEnumerable<PassengerEndpoint> CargoLocations(EconomyWorld w)
         {
-            foreach (var place in w.Locations)
+            foreach (var extra in w.AirportDevelopments.Select(d=>d.Endpoint).Concat(w.RegisteredAirports.Select(a=>a.Endpoint)).DistinctBy(e=>e.Id)) yield return extra;
+            foreach (var place in w.Locations.Where(l=>!w.AirportDevelopments.Any(d=>d.Endpoint.Id==l.Id)&&!w.RegisteredAirports.Any(a=>a.Endpoint.Id==l.Id)))
             {
                 var authored = employerDestinations?.Find(place.Id) ?? knownCatalogue.Locations.SingleOrDefault(x => x.StableId == place.Id);
                 if (authored?.ApproximateCoordinates is {} c)
@@ -214,7 +232,7 @@ public sealed partial class BuilderViewModel : INotifyPropertyChanged
             ? new ProspectingOperationsService(economyStore, management, new GuardedAvatarSitePresence(() => Tracking.World))
             : new UnavailableProspectingOperations();
         Operations = new(prospectingOperations);
-        Tracking.TelemetryChanged += sample => { _ = Jobs.ObserveTelemetryAsync(sample?.Aircraft); _ = AircraftLoading.ObserveAsync(sample); _ = Passengers.ObserveAsync(sample?.Aircraft); _ = CargoJourney.ObserveAsync(sample?.Aircraft); };
+        Tracking.TelemetryChanged += sample => { _ = Jobs.ObserveTelemetryAsync(sample?.Aircraft); _ = AircraftLoading.ObserveAsync(sample); _ = Passengers.ObserveAsync(sample?.Aircraft); _ = FreelancePassengers.ObserveAsync(sample?.Aircraft); _ = CargoJourney.ObserveAsync(sample?.Aircraft); };
         Layout = new(()=>CanLayout,()=>new(LayoutRunwayLength,LayoutRunwayWidth,LayoutRunwayHeading,runwayEast,runwayNorth),()=>hasRunway);
         Layout.Edited += (_,_)=>Invalidate();
         AddParkingCommand = new(()=>
@@ -431,6 +449,7 @@ public sealed partial class BuilderViewModel : INotifyPropertyChanged
         if (EffectiveState != WorkflowState.Validated || ValidationMessage != "") { Fail(new InvalidOperationException("Validate the captured survey and current inputs before building.")); return Task.CompletedTask; }
         var definition = Definition();
         return Run("Generate and compile", async token => {
+            if(!IsDryRun)await enterpriseService.RequireConstructionAsync(Management?.ActiveAirportId,definition);
             Append(await services.ValidateIdentifierAsync(definition.Identifier, token));
             var built = await services.BuildAsync(sdkRoot, definition, Progress(), token); token.ThrowIfCancellationRequested();
             Built = built; await SynchronizeSavedAsync(token); SetState(WorkflowState.Built); status = IsDryRun ? "Test artifact verified. Install into the sandbox." : "Build verified. Install this airport when MSFS is closed.";
