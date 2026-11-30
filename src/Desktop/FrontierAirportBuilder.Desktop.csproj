@@ -5,9 +5,9 @@
   <RootNamespace>FrontierAirportBuilder.Desktop</RootNamespace>
   <Product>Frontier Pilot</Product>
   <Company>Frontier Pilot</Company>
-  <Version>0.2.0-alpha.1</Version>
+  <Version>0.2.0-alpha.2</Version>
   <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
-  <FileVersion>0.2.0.0</FileVersion>
+  <FileVersion>0.2.0.1</FileVersion>
   <AssemblyVersion>0.2.0.0</AssemblyVersion>
 </PropertyGroup>
 <ItemGroup><ProjectReference Include="../Workflow/FrontierAirportBuilder.Workflow.csproj" /></ItemGroup>

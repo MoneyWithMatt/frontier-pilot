@@ -1,14 +1,25 @@
 using System.ComponentModel;
+using System.Collections.ObjectModel;
 using FrontierAirportBuilder.Core;
 namespace FrontierAirportBuilder.Workflow;
 
-public sealed record CompanyDisplay(PlayerCompany Company,decimal Balance,decimal Available)
-{public string Id=>Company.Id;public string Name=>Company.Name;public string Summary=>$"{Company.Name} · {Company.Kind} · {Company.Base.Name} · treasury {DollarDisplay.Format(Balance)} · available {DollarDisplay.Format(Available)}";public override string ToString()=>Company.Name;}
+public sealed class CompanyDisplay(PlayerCompany company,decimal balance,decimal available)
+{
+    public PlayerCompany Company {get;private set;}=company;
+    public decimal Balance {get;private set;}=balance;
+    public decimal Available {get;private set;}=available;
+    internal void Update(CompanyDisplay next){Company=next.Company;Balance=next.Balance;Available=next.Available;}
+    public string Id=>Company.Id;public string Name=>Company.Name;public string Summary=>$"{Company.Name} · {Company.Kind} · {Company.Base.Name} · treasury {DollarDisplay.Format(Balance)} · available {DollarDisplay.Format(Available)}";public override string ToString()=>Company.Name;}
 public sealed record EnterpriseDemand(string Id,string Type,string Customer,PassengerEndpoint Origin,PassengerEndpoint Destination,decimal Gross,string Details)
 {public string Route=>Origin.Name+" → "+Destination.Name;public string Revenue=>DollarDisplay.Format(Gross);}
 public sealed record EnterpriseTransaction(DateTimeOffset OccurredUtc,FinancialTransactionKind Kind,string FromEntityId,string ToEntityId,decimal Amount);
-public sealed record DevelopmentDisplay(AirportDevelopment Project,decimal Delivered,decimal Incoming)
-{public string Id=>Project.Id;public string Name=>Project.Endpoint.Name;public string Summary=>$"{Name} ({Project.Identifier}) · {(Project.CompletedUtc is not null?"Economic construction complete":Project.FundedUtc is null?"Planned / unfunded":"Funded / awaiting materials")} · works {DollarDisplay.Format(Project.EarthworksCost)} · materials {(Project.CompletedUtc is not null?Project.RequiredKilograms:Delivered):0.##}/{Project.RequiredKilograms:0.##} kg{(Project.CompletedUtc is not null?" consumed":"")}, incoming {Incoming:0.##} kg. Scenery compilation/installation is separate.";public override string ToString()=>Name;}
+public sealed class DevelopmentDisplay(AirportDevelopment project,decimal delivered,decimal incoming)
+{
+    public AirportDevelopment Project {get;private set;}=project;
+    public decimal Delivered {get;private set;}=delivered;
+    public decimal Incoming {get;private set;}=incoming;
+    internal void Update(DevelopmentDisplay next){Project=next.Project;Delivered=next.Delivered;Incoming=next.Incoming;}
+    public string Id=>Project.Id;public string Name=>Project.Endpoint.Name;public string Summary=>$"{Name} ({Project.Identifier}) · {(Project.CompletedUtc is not null?"Economic construction complete":Project.FundedUtc is null?"Planned / unfunded":"Funded / awaiting materials")} · works {DollarDisplay.Format(Project.EarthworksCost)} · materials {(Project.CompletedUtc is not null?Project.RequiredKilograms:Delivered):0.##}/{Project.RequiredKilograms:0.##} kg{(Project.CompletedUtc is not null?" consumed":"")}, incoming {Incoming:0.##} kg. Scenery compilation/installation is separate.";public override string ToString()=>Name;}
 
 public sealed class EnterpriseViewModel : INotifyPropertyChanged
 {
@@ -49,11 +60,11 @@ public sealed class EnterpriseViewModel : INotifyPropertyChanged
     public string AirportName {get;set;}="";
     public string AirportLatitude {get;set;}="";
     public string AirportLongitude {get;set;}="";
-    public IReadOnlyList<CompanyDisplay> Companies {get;private set;}=[];
+    public ObservableCollection<CompanyDisplay> Companies {get;}=[];
     public IReadOnlyList<PassengerEndpoint> Endpoints {get;private set;}=[];
     public IReadOnlyList<EnterpriseDemand> Demand {get;private set;}=[];
     public IReadOnlyList<SavedAirport> Airports=>service.Airports;
-    public IReadOnlyList<DevelopmentDisplay> Developments {get;private set;}=[];
+    public ObservableCollection<DevelopmentDisplay> Developments {get;}=[];
     public PassengerEndpoint? Base {get;set;}
     public PassengerEndpoint? Origin {get;set;}
     public PassengerEndpoint? Destination {get;set;}
@@ -108,12 +119,16 @@ public sealed class EnterpriseViewModel : INotifyPropertyChanged
             await action();if(refresh)await refreshGameplay();await service.RefreshAsync();
             var w=service.World;if(w is null)return;
             var company=SelectedCompany?.Id;var development=SelectedDevelopment?.Id;
-            Companies=w.PlayerCompanies.Select(c=>new CompanyDisplay(c,PlayerCompanyKernel.Balance(w,c.Id),PlayerLogisticsKernel.AvailableFunds(w,c.Id,EmployedCargoPrototype.Currency))).ToArray();
+            var companyRows=w.PlayerCompanies.Select(c=>new CompanyDisplay(c,PlayerCompanyKernel.Balance(w,c.Id),PlayerLogisticsKernel.AvailableFunds(w,c.Id,EmployedCargoPrototype.Currency))).ToArray();
+            foreach(var old in Companies.Where(c=>!companyRows.Any(n=>n.Id==c.Id)).ToArray())Companies.Remove(old);
+            foreach(var row in companyRows){if(Companies.FirstOrDefault(c=>c.Id==row.Id) is {} existing)existing.Update(row);else Companies.Add(row);}
             SelectedCompany=Companies.FirstOrDefault(c=>c.Id==company)??Companies.FirstOrDefault();
             Endpoints=service.Endpoints;Base??=Endpoints.FirstOrDefault();Origin??=Endpoints.FirstOrDefault();Destination??=Endpoints.Skip(1).FirstOrDefault();MaterialOrigin??=Endpoints.FirstOrDefault(e=>e.Id==EmployedCargoPrototype.ErosId);SelectedAirport??=Airports.FirstOrDefault();
             Demand=service.CargoDemand.Select(j=>new EnterpriseDemand(j.JobId,"Cargo",j.Employer,new(j.OriginLocationId!,j.Origin,j.OriginLatitude!.Value,j.OriginLongitude!.Value),new(j.DestinationLocationId!,j.Destination,j.DestinationLatitude!.Value,j.DestinationLongitude!.Value),w.Requirements.Single(r=>r.Id==w.Jobs.Single(x=>x.Id==j.JobId).RequirementId).PaymentAmount,j.Cargo))
                 .Concat(service.PassengerDemand.Select(t=>new EnterpriseDemand(t.Id,"Passengers",w.Businesses.Single(b=>b.Id==t.EmployerId).Name,t.Origin,t.Destination,t.ContractPayment!.Value,t.People))).Where(d=>!w.CompanyServices.Any(s=>s.JobId==d.Id)).ToArray();
-            Developments=w.AirportDevelopments.GroupBy(d=>d.AirportId).Select(g=>g.Last()).Select(d=>new DevelopmentDisplay(d,w.Inventories.Single(i=>i.LocationId==d.Endpoint.Id&&i.ResourceId==EmployedCargoPrototype.ResourceId).AvailableQuantity,w.ConstructionOrders.Where(o=>o.DevelopmentId==d.Id&&o.CancelledUtc is null&&o.DeliveredUtc is null&&(o.JobId is null||w.Jobs.Single(j=>j.Id==o.JobId).State is EconomyJobState.Offered or EconomyJobState.Accepted)).Sum(o=>o.Kilograms-(o.JobId is null?0:w.Shipments.SingleOrDefault(s=>s.JobId==o.JobId)?.DeliveredQuantity??0)))).ToArray();
+            var developmentRows=w.AirportDevelopments.GroupBy(d=>d.AirportId).Select(g=>g.Last()).Select(d=>new DevelopmentDisplay(d,w.Inventories.Single(i=>i.LocationId==d.Endpoint.Id&&i.ResourceId==EmployedCargoPrototype.ResourceId).AvailableQuantity,w.ConstructionOrders.Where(o=>o.DevelopmentId==d.Id&&o.CancelledUtc is null&&o.DeliveredUtc is null&&(o.JobId is null||w.Jobs.Single(j=>j.Id==o.JobId).State is EconomyJobState.Offered or EconomyJobState.Accepted)).Sum(o=>o.Kilograms-(o.JobId is null?0:w.Shipments.SingleOrDefault(s=>s.JobId==o.JobId)?.DeliveredQuantity??0)))).ToArray();
+            foreach(var old in Developments.Where(d=>!developmentRows.Any(n=>n.Id==d.Id)).ToArray())Developments.Remove(old);
+            foreach(var row in developmentRows){if(Developments.FirstOrDefault(d=>d.Id==row.Id) is {} existing)existing.Update(row);else Developments.Add(row);}
             SelectedDevelopment=Developments.FirstOrDefault(d=>d.Id==development)??Developments.FirstOrDefault();
             Status="Saved. Company accounts and commitments are separate from personal cash. Routes describe services; only existing funded demand can earn airline revenue. Economic construction, compiled scenery and installed scenery remain separate.";
         }

@@ -25,6 +25,16 @@ internal static partial class Program
         host.UpdateLayout(); await Task.Delay(120); Pump(); host.UpdateLayout();
         Save(host,Path.Combine(folder,"alpha-companies-render-check.png"));
         Check(Descendants<TextBlock>(Descendants<ComboBox>(panel).Single(c=>ReferenceEquals(c.ItemsSource,vm.Companies))).Any(t=>t.Text=="Smoke Airways"),"Selected company name is visibly rendered in the collapsed selector");
+        for(var cycle=0;cycle<3;cycle++)
+        {
+            foreach(var action in new[]{"Deposit personal funds","Withdraw available company funds"})
+            {
+                Descendants<Button>(panel).Single(b=>b.Content?.ToString()==action).Command.Execute(null);
+                host.UpdateLayout();await Task.Delay(120);Pump();host.UpdateLayout();
+                Check(Descendants<TextBlock>(Descendants<ComboBox>(panel).Single(c=>ReferenceEquals(c.ItemsSource,vm.Companies))).Any(t=>t.Text=="Smoke Airways"),"Selected company remains visible across repeated treasury changes: "+action);
+            }
+        }
+        Check(vm.Companies.Single().Balance==1500,"Repeated deposit/withdraw controls conserve company capital");
         Save(host,Path.Combine(folder,"alpha-companies.png"));
         var tabs=Descendants<TabControl>(panel).Single();tabs.SelectedIndex=1;Pump();
         Descendants<Button>(panel).Single(b=>b.Content?.ToString()=="Quote saved runway plan").Command.Execute(null);Pump();Check(vm.Developments.Count==1,"Actual construction quote command persists surveyed plan");
