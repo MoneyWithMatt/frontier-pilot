@@ -20,6 +20,8 @@ Follow-up focused `-07` on `602b4db` plus dirty source: 9/0/0 including cross-pr
 GitHub connector PR write returned 403; existing local Git authentication successfully created PR11 through `.ci-output-alpha-api/github.ps1` (ignored, no credentials logged). Reuse PR11; do not create another PR.
 
 ## Blockers and human input
+
+Run112 failed existing employer Fleet WPF assertion after 977/0/0 and nine guards: overview lacked literal `Company property`. Diagnostics downloaded/hash-matched and inspected; restored employer label, retaining separate personal/rental labels. Run113 on4f8c81e may reproduce this until the fix is pushed. Do not rerun old failure blindly or claim a passing development artifact from112.
 No routine product decision required. Exact new executable/live scenario permission remains separate from requested hosted build; do not run new published artifacts locally. Do not merge without approval. Existing unverified simulator capabilities stay gated and do not block independent source work.
 
 ## Exact next steps

@@ -46,7 +46,7 @@ public sealed record PhysicalAirframe(AircraftConditionRecord Identity, string R
     public double ObservedAirborneSeconds { get; init; }
     public long ObservedLandingCycles { get; init; }
     public string OwnershipLabel => OwnerEntityId==AircraftMarketKernel.Dealer ? "Dealer-owned rental; independent operational access only" :
-        OwnerEntityId==EmployedCargoPrototype.PlayerId ? "Personally owned aircraft" : OwnerEntityId is null ? "Legacy ownership/assignment unconfirmed" : "Employer-owned aircraft; employment access only";
+        OwnerEntityId==EmployedCargoPrototype.PlayerId ? "Personally owned aircraft" : OwnerEntityId is null ? "Legacy ownership/assignment unconfirmed" : "Employer-owned aircraft · Company property; employment access only";
     public ConditionFrame? LastObservation { get; init; }
     public IReadOnlyList<AircraftCommandIntent> CommandIntents { get; init; } = [];
     public IReadOnlyList<string> DispatchJobIds { get; init; } = [];

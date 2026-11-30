@@ -29,6 +29,8 @@ Follow-up `.ci-output-alpha-focused-07` on `602b4db` plus source changes: **9 pa
 
 ## Remaining milestone work, in priority order
 
+Hosted run112 passed 977/0/0, clean Release build and nine verification guards, then failed the existing employer Fleet WPF assertion because the new overview removed the explicit `Company property` label. Diagnostics artifact15364025017 was downloaded without execution; ZIP SHA256 `51890529cffc9b04589442d8f3a31c506596854403f6cd08d94502566bff1f13` matched. The employer label was restored while retaining separate personal/rental labels; no assertion weakened. The failed run produced no development build. Final fixed-source hosted checks remain required.
+
 1. One production-path acceptance test tying career creation, physical cargo payload, aircraft time billing, actual saved-airport development, owned business and restart together; qualify the exact supported live aircraft and time fields.
 2. Generic company/airline establishment, funded passenger/cargo route demand, distinct company treasuries and operational access to company-owned aircraft. The playable business in this slice is the existing Prospecting Camp; it shares the personal treasury.
 3. Freelance passenger/safari/medical/industrial/Offshore observation adapters using shared passengers and mission policy. Existing career-specific jobs remain available through their current screens. Unqualified platforms/H125 and unknown passenger configurations remain disabled.
