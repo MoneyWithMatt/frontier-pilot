@@ -11,6 +11,7 @@ public interface IFreelanceDemandProvider
 public sealed class CareerFreelanceDemandProvider(EmployerDestinationCatalogue destinations) : IFreelanceDemandProvider
 {
     public const string Broker="freelance-regional-exchange";
+    public static bool IsExchange(string id)=>id==Broker||id.StartsWith(Broker+"-",StringComparison.Ordinal);
     public EconomyTransition Configure(EconomyWorld world,DateTimeOffset utc)
     {
         world.EnsureValid();
@@ -20,6 +21,8 @@ public sealed class CareerFreelanceDemandProvider(EmployerDestinationCatalogue d
         var enabled=new HashSet<string>();
         foreach(var employer in CareerCatalogue.Employers)
         {
+            var broker=Broker+"-"+employer.Category.ToLowerInvariant();
+            if(!businesses.Any(x=>x.Id==broker))businesses.Add(new(broker,employer.Name+" · freelance",EconomicOwnerKind.System));
             var source=CompanyEmployment.Create(employer,destinations,utc);
             foreach(var l in source.Locations)if(!locations.Any(x=>x.Id==l.Id))locations.Add(l);
             foreach(var r in source.Resources)if(!resources.Any(x=>x.Id==r.Id))resources.Add(r);
@@ -34,7 +37,7 @@ public sealed class CareerFreelanceDemandProvider(EmployerDestinationCatalogue d
                 var hours=a is null||b is null ? .5 : Geodesy.Inverse(new(a.Latitude,a.Longitude),new(b.Latitude,b.Longitude)).DistanceMeters/1852/120;
                 var reward=decimal.Round(Math.Max(350,(decimal)hours*700),2);
                 var offer=d with {Id=id,NeedId=need,IdStem="freelance-"+d.IdStem,PreferredShipmentQuantity=quantity,
-                    PaymentAmount=reward,FundingBusinessId=Broker,EmployerBusinessId=Broker,DesiredAvailableOffers=1};
+                    PaymentAmount=reward,FundingBusinessId=broker,EmployerBusinessId=broker,DesiredAvailableOffers=1};
                 var index=definitions.FindIndex(x=>x.Id==id);
                 if(index<0)definitions.Add(offer);else definitions[index]=offer;
             }

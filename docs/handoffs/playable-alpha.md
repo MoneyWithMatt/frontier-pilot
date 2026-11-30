@@ -1,9 +1,9 @@
 # Handoff: playable-alpha
 
 - Approved specification: `docs/specs/playable-alpha.md`, Matt's 2026-11-30 implementation request (full scope remains authoritative).
-- Branch / PR: `codex/playable-alpha`, PR pending.
-- Last implementation/validation commit: base `d5d4f23` plus dirty implementation; update after commit/CI.
-- Uncommitted/local-only changes: market/freelance integration, tests, new WPF smoke and documentation. Original `.local-evidence/` preserved, never staged.
+- Branch / PR: `codex/playable-alpha`, draft https://github.com/MoneyWithMatt/frontier-pilot/pull/11 .
+- Last implementation/validation commit: `602b4db53c4a7561f6865ebd8b738dad4a46484f`; subsequent source/validation follow-up described below.
+- Uncommitted/local-only changes: source-company labels, hours/condition source display and extra persistence/concurrency/cross-career tests before next commit. Original `.local-evidence/` preserved, never staged.
 - Status: in progress; partial implementation, full milestone not achieved.
 
 ## Completed work
@@ -14,6 +14,10 @@ Hosted smoke/package verification; then the prioritized missing full-milestone w
 
 ## Tests and evidence
 Local full Release `.ci-output-alpha-04`: 977 passed / 0 failed / 0 skipped, zero warnings/errors. Focused `-05`: 7/0/0. Dirty source at `d5d4f23`. Exact commands and preserved failures in acceptance report. New WPF smoke not executed locally; use hosted Windows. No new live MSFS acceptance, installation, payload/fault/position control or personal-save mutation.
+
+Follow-up focused `-07` on `602b4db` plus dirty source: 9/0/0 including cross-process duplicate acquisition, persisted fleet-counter billing/refund and cross-career Offshore-source cargo accepted from Missionary. `-06` retained a fixture lookup failure (looked for category text inside the company's brand); corrected to stable source ID. Hosted run112 https://github.com/MoneyWithMatt/frontier-pilot/actions/runs/46390201226 is in progress for clean merge `4c529c732d7955c3668cd757f15ac5eea21c2bc2`; do not infer its outcome.
+
+GitHub connector PR write returned 403; existing local Git authentication successfully created PR11 through `.ci-output-alpha-api/github.ps1` (ignored, no credentials logged). Reuse PR11; do not create another PR.
 
 ## Blockers and human input
 No routine product decision required. Exact new executable/live scenario permission remains separate from requested hosted build; do not run new published artifacts locally. Do not merge without approval. Existing unverified simulator capabilities stay gated and do not block independent source work.

@@ -47,7 +47,7 @@ public sealed class PlayableAlphaTests : IDisposable
         await market.AcquireAsync(rental.Id);
         var provider=new CareerFreelanceDemandProvider(h.Catalogue);
         var freelance=new FreelanceJobsService(h.Economy,h.Service,()=>rental.AirframeId,[provider]);
-        var offer=(await freelance.LoadAsync()).Offers.First(x=>x.Employer=="Regional freelance exchange");
+        var offer=(await freelance.LoadAsync()).Offers.First(x=>x.Employer.EndsWith(" · freelance",StringComparison.Ordinal));
         await freelance.AcceptAsync(offer.JobId);
         h.Offer=offer;h.Restart();await h.Tracker.InitializeAsync();await h.Tracker.SelectJobsAsync([offer.JobId]);
         await Fly(h,60);
@@ -120,5 +120,46 @@ public sealed class PlayableAlphaTests : IDisposable
         var json=JsonNode.Parse(await File.ReadAllTextAsync(path))!;json["SchemaVersion"]=999;await File.WriteAllTextAsync(path,json.ToJsonString());
         var bytes=await File.ReadAllBytesAsync(path);await Assert.ThrowsAsync<IOException>(()=>store.LoadAsync());Assert.Equal(bytes,await File.ReadAllBytesAsync(path));
         await File.WriteAllTextAsync(path,"{broken");await Assert.ThrowsAsync<IOException>(()=>store.LoadAsync());Assert.Equal("{broken",await File.ReadAllTextAsync(path));
+    }
+
+    [Fact] public async Task ObservedFleetCounterBillsOnceAcrossReopenAndConcurrentAcquisition()
+    {
+        var h=await PilotWageTests.Harness.Create("Missionary");await Fly(h,7200);
+        var fleet=Fleet();var market=new AircraftMarketService(h.Economy,fleet,()=>[new("Synthetic","TEST","c152")]);await market.RefreshAsync();
+        var path=Path.Combine(root,"economy-state.json");var first=new LocalEconomyStateStore(path);await first.InitializeAsync(market.World!);
+        var l=market.World!.AircraftListings.Single(x=>x.TypeId=="c152"&&x.Kind==AircraftOfferKind.Rental);
+        var second=new LocalEconomyStateStore(path);
+        await Task.WhenAll(first.ApplyAsync(w=>AircraftMarketKernel.Acquire(w,l.Id,EmployedCargoPrototype.PlayerId,DateTimeOffset.UtcNow,600)),second.ApplyAsync(w=>AircraftMarketKernel.Acquire(w,l.Id,EmployedCargoPrototype.PlayerId,DateTimeOffset.UtcNow,600)));
+        var acquired=(await first.LoadAsync())!;Assert.Single(acquired.IndependentAircraft);Assert.Single(acquired.FinancialLedger.Where(t=>t.Kind==FinancialTransactionKind.AircraftRentalDeposit));
+        fleet.ReconcileIndependentAircraft(acquired);await fleet.ShutdownAsync();
+        var fleetStore=new AircraftFleetStore(Path.Combine(root,"fleet","aircraft-fleet.json"));var physical=fleetStore.Load();
+        // Counter fixture represents one hour already qualified by the existing exposure accumulator.
+        fleetStore.Commit(physical with {Revision=physical.Revision+1,Aircraft=physical.Aircraft.Select(a=>a.Id==l.AirframeId?a with {ObservedAirborneSeconds=3600}:a).ToArray()},physical.Revision);
+        var reopened=Fleet();var resumed=new AircraftMarketService(second,reopened,()=>[new("Synthetic","TEST","c152")]);await resumed.RefreshAsync();
+        Assert.Equal(90,resumed.World!.IndependentAircraft.Single().Accrued);Assert.Equal(3600,resumed.World.IndependentAircraft.Single().BilledSeconds);
+        var bytes=await File.ReadAllBytesAsync(path);await resumed.RefreshAsync();Assert.Equal(bytes,await File.ReadAllBytesAsync(path));
+        await resumed.ReturnAsync(l.AirframeId);Assert.Equal(710,resumed.World!.Players.Single().CachedBalance);
+        Assert.False(AircraftMarketKernel.HasAccess(resumed.World,l.AirframeId));Assert.Equal("Dealer-owned rental; independent operational access only",reopened.FindAirframe(l.AirframeId)!.OwnershipLabel);
+        Assert.False(AircraftMarketKernel.Return(resumed.World,l.AirframeId,DateTimeOffset.UtcNow).Changed);
+        await reopened.ShutdownAsync();
+    }
+
+    [Fact] public async Task FreelanceCrossCareerAccessPinsAircraftAndPreventsReturningCommittedRental()
+    {
+        var h=await PilotWageTests.Harness.Create("Missionary");await Fly(h,7200);
+        var fleet=Fleet();var market=new AircraftMarketService(h.Economy,fleet,()=>[new("Synthetic","TEST","c152")]);await market.RefreshAsync();
+        var l=market.World!.AircraftListings.Single(x=>x.TypeId=="c152"&&x.Kind==AircraftOfferKind.Rental);await market.AcquireAsync(l.Id);
+        var board=new FreelanceJobsService(h.Economy,h.Service,()=>l.AirframeId,[new CareerFreelanceDemandProvider(h.Catalogue)]);
+        var snapshot=await board.LoadAsync();var current=(await h.Economy.LoadAsync())!;
+        var offshoreIds=current.Jobs.Where(j=>j.EmployerBusinessId==CareerFreelanceDemandProvider.Broker+"-offshore").Select(j=>j.Id).ToHashSet();
+        var offer=snapshot.Offers.First(x=>offshoreIds.Contains(x.JobId));
+        await board.AcceptAsync(offer.JobId);var w=(await h.Economy.LoadAsync())!;
+        Assert.Equal(l.AirframeId,w.Jobs.Single(j=>j.Id==offer.JobId).IndependentAirframeId);
+        Assert.Throws<InvalidOperationException>(()=>AircraftMarketKernel.Return(w,l.AirframeId,DateTimeOffset.UtcNow));
+        Assert.Throws<InvalidOperationException>(()=>FreelanceJobsService.Accept(w,offer.JobId,Guid.NewGuid(),DateTimeOffset.UtcNow));
+        Assert.Throws<InvalidOperationException>(()=>AircraftMarketKernel.RequireDispatch(w,Guid.NewGuid(),[offer.JobId]));
+        var salary=w.Jobs.First(j=>j.State==EconomyJobState.Offered&&j.EmployerBusinessId==h.Employer.Id);
+        Assert.Throws<InvalidOperationException>(()=>FreelanceJobsService.Accept(w,salary.Id,l.AirframeId,DateTimeOffset.UtcNow));
+        Assert.Equal(h.Employer.Id,w.Players.Single().EmployerBusinessId);await fleet.ShutdownAsync();
     }
 }

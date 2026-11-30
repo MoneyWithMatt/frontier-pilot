@@ -25,6 +25,8 @@ Local checks (SDK 8.0.424, Release, `d5d4f23` plus dirty implementation):
 
 Final clean-source hosted regression, WPF smoke, screenshot review and downloadable artifact are pending at this checkpoint. New hosted WPF coverage drives actual market selection/acquisition/return controls, disabled/enabled Freelance state and synthetic dealer-owned fleet projection. Hosted checks must pass before claiming verified application smoke results.
 
+Follow-up `.ci-output-alpha-focused-07` on `602b4db` plus source changes: **9 passed / 0 failed / 0 skipped**, including concurrent acquisition through separate durable stores, physical-fleet counter billing through restart, exact refund/revocation and cross-career freelance access by stable source-company ID. `-06` retains the initial category-versus-company-brand fixture mismatch. Regional jobs now identify their original career company explicitly. Draft [PR11](https://github.com/MoneyWithMatt/frontier-pilot/pull/11) exists; hosted [run112](https://github.com/MoneyWithMatt/frontier-pilot/actions/runs/46390201226) on head `602b4db53c4a7561f6865ebd8b738dad4a46484f`, merge `4c529c732d7955c3668cd757f15ac5eea21c2bc2`, is pending at this checkpoint.
+
 ## Remaining milestone work, in priority order
 
 1. One production-path acceptance test tying career creation, physical cargo payload, aircraft time billing, actual saved-airport development, owned business and restart together; qualify the exact supported live aircraft and time fields.

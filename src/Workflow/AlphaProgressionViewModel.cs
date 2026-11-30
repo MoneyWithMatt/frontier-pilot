@@ -14,11 +14,13 @@ public sealed record MarketListingRow(AircraftMarketListing Listing, bool Availa
     public string Capacity=>$"{Listing.CargoBudget} kg game dispatch budget · passenger seats unverified";
     public string Status=>!Listing.Enabled?"Coming Soon":Available?"Available · installation unverified":"Acquired / historical listing";
 }
-public sealed record AircraftAccessRow(IndependentAircraft Access,AircraftMarketListing Listing,bool Committed=false)
+public sealed record AircraftAccessRow(IndependentAircraft Access,AircraftMarketListing Listing,bool Committed=false,double ObservedSeconds=0)
 {
     public Guid Id=>Access.AirframeId;
     public string Model=>Listing.Model;
     public string Ownership=>Access.Rental?"Dealer owned · rental access":"Personally owned";
+    public string Hours=>$"{Listing.InitialHours:0} listing hours + {ObservedSeconds/3600:0.00} observed since acquisition";
+    public string Condition=>$"{Listing.Condition*100:0}% listing estimate; actual components in Fleet";
     public string Status=>Access.ReturnedUtc is not null?"Returned":Access.Debt>0?"Rental payment outstanding":Committed?"Active commitment":"Independent access";
     public string Costs=>Access.Rental?$"{DollarDisplay.Format(Access.HourlyRate)}/hr · deposit {DollarDisplay.Format(Access.Deposit)} · accrued {DollarDisplay.Format(Access.Accrued)} · unpaid {DollarDisplay.Format(Access.Debt)}":"Purchase paid";
 }
@@ -80,7 +82,7 @@ public sealed class AlphaProgressionViewModel : INotifyPropertyChanged
             await action();await market.RefreshAsync();
             if(market.World is not null)Offers=(await jobs.LoadAsync()).Offers;
             Listings=market.World?.AircraftListings.Select(l=>new MarketListingRow(l,!market.World.IndependentAircraft.Any(a=>a.ListingId==l.Id))).ToArray()??[];
-            Access=market.World?.IndependentAircraft.Select(a=>new AircraftAccessRow(a,market.World.AircraftListings.Single(l=>l.Id==a.ListingId),AircraftMarketKernel.Committed(market.World,a.AirframeId))).ToArray()??[];
+            Access=market.World?.IndependentAircraft.Select(a=>new AircraftAccessRow(a,market.World.AircraftListings.Single(l=>l.Id==a.ListingId),AircraftMarketKernel.Committed(market.World,a.AirframeId),fleet.FindAirframe(a.AirframeId)?.ObservedAirborneSeconds??0)).ToArray()??[];
             selectedListing=Listings.SingleOrDefault(l=>l.Listing.Id==selectedListing?.Listing.Id);
             selectedAccess=Access.SingleOrDefault(a=>a.Id==selectedAccess?.Id);
             selectedOffer=Offers.SingleOrDefault(o=>o.JobId==selectedOffer?.JobId);

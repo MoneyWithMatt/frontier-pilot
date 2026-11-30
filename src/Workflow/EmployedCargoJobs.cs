@@ -152,9 +152,9 @@ public sealed class EmployedCargoJobsService : IEmployedCargoJobs
 
         var operationNeedIds = world.Operations.SelectMany(x => new[] { ProspectingCampKernel.InboundNeed(x.Id), ProspectingCampKernel.OutboundNeed(x.Id) }).ToHashSet(StringComparer.Ordinal);
         var offers = world.Jobs.Where(x => x.State == EconomyJobState.Offered)
-            .Where(x=>freelance ? world.Businesses.Single(b=>b.Id==x.EmployerBusinessId).PilotHourlyRate is null : x.EmployerBusinessId!=CareerFreelanceDemandProvider.Broker)
+            .Where(x=>freelance ? world.Businesses.Single(b=>b.Id==x.EmployerBusinessId).PilotHourlyRate is null : !CareerFreelanceDemandProvider.IsExchange(x.EmployerBusinessId))
             .Where(x => { var requirement = world.Requirements.Single(r => r.Id == x.RequirementId);
-                if(freelance&&x.EmployerBusinessId==CareerFreelanceDemandProvider.Broker)return world.RecurringDemand.Any(d=>d.NeedId==requirement.NeedId&&d.IsEnabled);
+                if(freelance&&CareerFreelanceDemandProvider.IsExchange(x.EmployerBusinessId))return world.RecurringDemand.Any(d=>d.NeedId==requirement.NeedId&&d.IsEnabled);
                 if (world.LogisticsContracts.Any(c => c.JobId == x.Id && c.State == OperationLogisticsContractState.Published)) return true;
                 if (operationNeedIds.Contains(requirement.NeedId)) return true;
                 if(Employer is not null)return x.EmployerBusinessId==Employer.Id&&world.RecurringDemand.Any(d=>d.NeedId==requirement.NeedId&&d.IsEnabled)&&destinations!.Diagnose(Employer.Category).Any(d=>d.Enabled&&d.Resolved?.StableId==requirement.DestinationLocationId);
