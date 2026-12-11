@@ -1,12 +1,24 @@
 # Playable alpha 0.2 — integrated acceptance report
 
-## Current outcome
+## Current alpha.3 startup compatibility repair — 2026-12-11
+
+Alpha.2 exposed a missed existing-save format: simulator-airports.json schema2 from prior airport-review work includes Conflicts; the alpha reader still understood only schema1 and blocked career startup. The repair reuses that known wire shape, accepts schema1/2 without rewriting on load, retains technical conflict warnings/original routes across scans, and still refuses malformed/future documents and unknown fields. No personal cache, career or progress is deleted/edited to work around the failure. [Repair spec](specs/airport-cache-compatibility.md).
+
+Runtime **73b147f0bc383782c80caec5c07487d2a7fbc6f6**, clean identical-tree merge **d05cd5df9ff7b9b849eaa3c5c825350457ab849b**, ProductVersion0.2.0-alpha.3/FileVersion0.2.0.2. [Windows run126](https://github.com/MoneyWithMatt/frontier-pilot/actions/runs/48762149378) PASSED **1025/0/0**, zero Release warnings/errors, SDK8.0.424, nine guards, both WPF programs, CLI and package/uploads. Actual synthetic MainWindow startup opens gameplay from a schema2 cache and preserves its bytes; [reviewed screenshot](../evidence/playable-alpha/airport-cache-schema2-startup.png). Receipts/TRX and both empty WPF stderr independently inspected. No new live acceptance.
+
+[Windows artifact16510903245](https://github.com/MoneyWithMatt/frontier-pilot/actions/runs/48762149378/artifacts/16510903245), ZIP SHA256`2a2d8a280dd28f336d7707cefee5f9de1184787f9c897b8d5461a5fcf7ac2a73`; executable SHA256`02ab006508edf85bc138f70042532c8c1b499f51d3d8a0142f49b32f805e0e9d`. API digest and all11internal hashes independently matched without execution. [Diagnostics16511113094](https://github.com/MoneyWithMatt/frontier-pilot/actions/runs/48762149378/artifacts/16511113094), SHA256`23f618ca89bc61330e4d22ebf7e39680e18be53134d33b61f61228b9bbedbf98`, also matched; Actions expiry2026-12-18. Durable alpha.3 draft receipt follows below; earlier alpha.2 is superseded.
+
+Local exact command `./scripts/Invoke-Verification.ps1 -Stage BuildTest -OutputDirectory .ci-output-cache-compat-full`:1025/0/0, zero warnings/errors, source01c7345 plus repair committed73b147f. Focused cache command `.tools/dotnet/dotnet.exe test tests/Tests/FrontierAirportBuilder.Tests.csproj -c Release --filter FullyQualifiedName~SimulatorAirportLookupTests --logger 'trx;LogFileName=cache.trx' --results-directory .ci-output-cache-compat-focused02`:23/0/0 (caches set per contract). Initial focused compile failure from target-typed single params fixture was corrected; preserved output, no assertion weakened. SiteUiSmoke built locally but only executed on hosted Windows.
+
+Installed the exact tested alpha.3 beside the still-open old error window, preserved that process/build, backed up and hash-checked34current state files, and retargeted the existing Desktop shortcut. No new executable launched by agent, no personal cache edits or simulator/scenery actions. User must close the old error window before opening the updated shortcut. Local private deployment receipt/backups remain ignored. Normal economy migration still requires the usual backed-up-save boundary.
+
+## Original integrated outcome (alpha.2 history)
 
 The continuation on `codex/playable-alpha`, [draft PR11](https://github.com/MoneyWithMatt/frontier-pilot/pull/11), connects personal/company money, company aircraft, airlines over funded demand, independent physical passenger handling, observation contracts and staged airport construction to the existing cargo/economy/scenery systems. The full progression has automated synthetic acceptance. Live simulator acceptance of this combined candidate remains pending; this report does not certify native aircraft configurations or passenger visuals.
 
 Current alpha.2 runtime: `7d2aa695ef1309b7abc1f34883ae5d4dae8eb6ae` (2026-11-30), tested clean merge `54e65a4f413db7357c8e5564aa4078b9d08d0d64` (identical source tree). Local and hosted complete Release checks: 1,014 passed, 0 failed, 0 skipped; zero build warnings/errors. Final receipts follow. No newly modified executable, WPF program, Package Tool or simulator was run locally.
 
-## Current alpha.2 verification and download
+## Previous alpha.2 verification and download (superseded by alpha.3)
 
 [Windows CI run123](https://github.com/MoneyWithMatt/frontier-pilot/actions/runs/46429260472) PASSED on the exact current runtime above: SDK8.0.424, Release0 warnings/errors, **1014 passed /0 failed /0 skipped**, nine verification guards, **both WPF smoke programs**, historical CLI, self-contained Windows x64 package and all uploads. Clean receipts, TRX counts and empty WPF stderr independently inspected. Three actual deposit/withdraw cycles retain a visible company name and conserve cash; the completed construction project label also remains visible. Final company/construction/passenger/market screenshots linked below were reviewed from this run.
 
@@ -119,3 +131,7 @@ Correction to the timing diagnosis: run122 also failed after the explicit layout
 **Use this candidate:** [unpublished draft release463419886](https://github.com/MoneyWithMatt/frontier-pilot/releases/tag/untagged-8366185d18b47ca6b8bd), proposed tag`v0.2.0-alpha.2-candidate`, target7d2aa695ef1309b7abc1f34883ae5d4dae8eb6ae. Owner login required for draft assets. Windows ZIP asset812827619 (113,510,141bytes), synthetic diagnostics812827422, checksum sidecar, player guide, MSFS checklist and release notes are retained independently of Actions expiry. Uploaded digests match the independently verified run123 archives above. The earlier alpha.1 draft is explicitly labelled superseded; its history/assets were preserved.
 
 For a local archive, download the versioned alpha.2 ZIP plus checksums/diagnostics from this draft and store them together. Verify SHA256, extract the complete bundle and review the exact-artifact/scenario policy before running. For later public release, the owner can review this candidate and explicitly choose Publish release; this does not merge PR11. No merge/public publication has occurred. Application/simulator/scenery approval boundaries remain unchanged.
+
+## Current alpha.3 durable retention
+
+Use [unpublished alpha.3 draft478006191](https://github.com/MoneyWithMatt/frontier-pilot/releases/tag/untagged-ce7cf3f79a6b4a862acb), proposedv0.2.0-alpha.3-candidate, exact runtime73b147f. Windows asset864851968 and synthetic diagnostics864851779 have server digests matching the independently verified run126 archives; checksum/guide/checklist/notes also retained beyond Actions expiry. Alpha.2 draft is marked Superseded, remains unpublished and its assets are preserved. Owner login needed for drafts; no merge or public release publication. Installed local candidate is the exact verified Windows asset, not a local rebuild. Local source applications/saves were not run or modified by the deployment operation.
