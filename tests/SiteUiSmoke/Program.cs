@@ -115,9 +115,22 @@ internal static partial class Program
                 }
                 CareerButton("Explore employment opportunities").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump();
                 ((ListBox)screen.FindName("EmployersList")).SelectedIndex=1;
+                // Reproduce a cache written by the earlier airport-review branch. Startup
+                // must enter gameplay without dropping its conflicts or rewriting the file.
+                var cacheRows=EmployerDestinationCatalogue.Research.Where(r=>r.Identifier.Length>0).DistinctBy(r=>r.Identifier)
+                    .Select(r=>new FrontierAirportBuilder.MsfsSdk.SimulatorAirport(r.Identifier,-22.5,16)).ToArray();
+                var cacheTime=DateTimeOffset.UtcNow;
+                var existingCache=new SimulatorAirportCache(2,new(cacheTime,"Synthetic prior-branch scan",cacheRows),cacheRows.Select(a=>new SavedSimulatorAirport(a,cacheTime,"Synthetic retained route")).ToArray())
+                    {Conflicts=[new("FYNG","Synthetic retained identity conflict",cacheTime)]};
+                var existingCachePath=Path.Combine(careerRoot,"simulator-airports.json");
+                File.WriteAllText(existingCachePath,System.Text.Json.JsonSerializer.Serialize(existingCache));
+                var existingCacheBytes=File.ReadAllBytes(existingCachePath);
                 CareerButton("Accept employment").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));await Task.Delay(500);Pump();
                 var employedWindow=(MainWindow)Application.Current.MainWindow;
                 var employedModel=(BuilderViewModel)employedWindow.DataContext;
+                Check(((FrameworkElement)employedWindow.FindName("GameplayShell")).Visibility==Visibility.Visible,"Prior schema2 airport cache opens actual career gameplay instead of destination-review setup error");
+                Check(existingCacheBytes.SequenceEqual(File.ReadAllBytes(existingCachePath)),"Actual startup preserves the schema2 cache and its conflict history byte-for-byte");
+                Save(employedWindow,Path.Combine(folder,"airport-cache-schema2-startup.png"));
                 Check(employedModel.Jobs.Offers.Count>0&&employedModel.Jobs.Offers.All(x=>x.Employer=="Fly Eros"),"MainWindow acceptance enters isolated employer gameplay and initializes its board");
                 ((TabControl)employedWindow.FindName("MainTabs")).SelectedItem=((TabControl)employedWindow.FindName("MainTabs")).Items.Cast<TabItem>().Single(x=>x.Header?.ToString()=="Jobs");Pump();
                 var offerGrid=Descendants<DataGrid>(employedWindow).Single(x=>x.GetBindingExpression(ItemsControl.ItemsSourceProperty)?.ParentBinding.Path.Path=="Offers");
