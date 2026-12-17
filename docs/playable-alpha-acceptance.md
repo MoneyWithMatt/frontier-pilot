@@ -1,5 +1,25 @@
 # Playable alpha 0.2 — integrated acceptance report
 
+## Flight desk and cargo manifest
+
+The active career opens on **Flight desk**. It shows the pilot, employer, selected aircraft, available funds, personal receipts and a suggested goal. Current commitments come first. A shortcut opens the existing board or handling screen. A player must still accept the offer, load the aircraft and complete a verified flight. The cargo page now displays aircraft type and registration through one-way bindings. The base stop message changes once the required time has elapsed. Flight qualification and pay rules are unchanged.
+
+[Windows run 132](https://github.com/MoneyWithMatt/frontier-pilot/actions/runs/50098890445) tested source `b74557e76f3515a8f5e16d85366287234731a414` via clean merge `92f38ebe42f16595f1f90cc754ff9226237a10d2` with identical trees. All 1,040 tests passed with zero failures or skips. The checks covered all four starting employers, progression goals, partial construction stock and personal receipts. The synthetic WPF journey opened the exact job, reserved a 160 kg shipment, returned to the desk and opened the manifest with the assigned Caravan. It expanded the aircraft picker and verified the visible model and registration, then confirmed the closed picker still displays the same aircraft. Both WPF programs, verification guards, CLI and packaging passed. This is automated evidence. Live cargo loading, payload readback and flight completion on this build are unverified.
+
+[Earlier run 130](https://github.com/MoneyWithMatt/frontier-pilot/actions/runs/50058441497) failed the immediate popup label check. The revised check waits for the rendered popup and asserts both labels on the selected row. [Run 131](https://github.com/MoneyWithMatt/frontier-pilot/actions/runs/50097292634) passed, but a screenshot review caught a visually empty closed selector and clipped offer rows. Added visible-route and closed-label checks. Local tests initially had four failures because the fake builder read the default career. Builder tests now use temporary career roots and retain their construction gates. [Commands and handoff](handoffs/playable-alpha.md).
+
+[Flight desk](../evidence/playable-alpha/flight-desk.png) · [Cargo selection](../evidence/playable-alpha/desk-cargo-jobs.png) · [Manifest](../evidence/playable-alpha/desk-manifest.png) · [Two-flight playtest](flight-desk-playtest.md)
+
+[Windows x64 ZIP](https://github.com/MoneyWithMatt/frontier-pilot/actions/runs/50098890445/artifacts/17137921907) · [Windows verification evidence](https://github.com/MoneyWithMatt/frontier-pilot/actions/runs/50098890445/artifacts/17137708421) · [Retained unpublished draft](https://github.com/MoneyWithMatt/frontier-pilot/releases/tag/untagged-30715a582a47067d86b1) for the owner. The ZIPs matched the GitHub SHA256 values and all eleven manifest entries verified. All six retained assets matched their local digests.
+
+```text
+88649575a86e2138eb7b708150b5758039d7de880fcbc873f4bb9c43df868790  FrontierPilot-0.2.0-alpha.7-win-x64.zip
+d0d85e14b09ddac57cb47b1b34ca17c33d71d1843d20482c49ff79b1467dc549  diagnostics.zip
+7519ccd8875bfc8d46f1ee014e2ec2c7bd31183edd6fdbb5f4b08351c94628fc  application/FrontierPilot.exe
+```
+
+The prior installation remains intact. The tested candidate was staged alongside it after a hash-checked backup. No private save content was committed. Local app launch and live simulator testing by the agent were not performed.
+
 ## Alpha.4 startup repair for the earlier extended catalogue
 
 Alpha.4 fixes the startup error “Invalid airport cache preserved.” Alpha.3 read the conflict records but rejected identifiers saved by the older, extended airport catalogue. The reader now recognises all eleven additional identifiers as historical records in schema 2. Existing warnings and original routes survive. Current offers still use the active catalogue. A technical warning on a base can still leave its cargo board empty.
