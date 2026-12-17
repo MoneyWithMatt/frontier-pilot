@@ -8,7 +8,7 @@ using FrontierAirportBuilder.Core;
 using FrontierAirportBuilder.Workflow;
 using FrontierAirportBuilder.Desktop;
 
-internal static class Program
+internal static partial class Program
 {
     [STAThread] public static int Main(string[] args)
     {
@@ -48,7 +48,8 @@ internal static class Program
                 heading.Text="90";heading.GetBindingExpression(TextBox.TextProperty)!.UpdateSource();Pump();
                 Check(edit.RunwayHeading==90,"Actual heading textbox updates runway");
                 Save(window,Path.Combine(folder,"runway-editor.png"));
-                foreach(var index in new[]{5,1,2,3,4}){tabs.SelectedIndex=index;Pump();Save(window,Path.Combine(folder,$"page-{index}.png"));}
+                foreach(var (name,index) in new[]{("SitesTab",5),("JobsTab",1),("FleetTab",2),("OperationsTab",3),("TrackingTab",4)})
+                {tabs.SelectedItem=window.FindName(name);Pump();Save(window,Path.Combine(folder,$"page-{index}.png"));}
                 var fleetStore=new AircraftFleetStore(Path.Combine(folder,"synthetic-fleet-"+Guid.NewGuid(),"aircraft-fleet.json"));
                 var aircraft=FleetOperations.DiscoverComponents(FleetOperations.Enrol("SYNTHETIC-1","test",new(DateTimeOffset.UtcNow,"Synthetic aircraft","Test model",-22,15,5000,90,0,true),"synthetic-package",null,DateTimeOffset.UtcNow),1);
                 fleetStore.Commit(new(1,1,aircraft.Id,[aircraft]),0);
@@ -111,27 +112,130 @@ internal static class Program
                     var accepted=false;control.EmploymentAccepted+=()=>accepted=true;
                     Descendants<Button>(control).Single(b=>b.Content?.ToString()=="Accept employment").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump();
                     Check(accepted&&isolated.Load().Employment?.EmployerId==employer.Id,"Actual acceptance button persists "+employer.Name);host.Close();
+                    await CheckEmployerFleet(isolated,employer,folder);
                 }
                 CareerButton("Explore employment opportunities").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump();
                 ((ListBox)screen.FindName("EmployersList")).SelectedIndex=1;
+                // Reproduce a cache written by the earlier airport-review branch. Startup
+                // must enter gameplay without dropping its conflicts or rewriting the file.
+                var cacheRows=EmployerDestinationCatalogue.Research.Where(r=>r.Identifier.Length>0).DistinctBy(r=>r.Identifier)
+                    .Select(r=>new FrontierAirportBuilder.MsfsSdk.SimulatorAirport(r.Identifier,-22.5,16))
+                    .Append(new("FYAM",-22.2,16)).ToArray();
+                var cacheTime=DateTimeOffset.UtcNow;
+                var existingCache=new SimulatorAirportCache(2,new(cacheTime,"Synthetic prior-branch scan",cacheRows),cacheRows.Select(a=>new SavedSimulatorAirport(a,cacheTime,"Synthetic retained route")).ToArray())
+                    {Conflicts=[new("FYNG","Synthetic retained identity conflict",cacheTime),new("FYAM","Historical catalogue conflict",cacheTime)]};
+                var existingCachePath=Path.Combine(careerRoot,"simulator-airports.json");
+                File.WriteAllText(existingCachePath,System.Text.Json.JsonSerializer.Serialize(existingCache));
+                var existingCacheBytes=File.ReadAllBytes(existingCachePath);
                 CareerButton("Accept employment").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));await Task.Delay(500);Pump();
                 var employedWindow=(MainWindow)Application.Current.MainWindow;
                 var employedModel=(BuilderViewModel)employedWindow.DataContext;
+                Check(((FrameworkElement)employedWindow.FindName("GameplayShell")).Visibility==Visibility.Visible,"Prior schema2 airport cache opens actual career gameplay instead of destination-review setup error");
+                Check(existingCacheBytes.SequenceEqual(File.ReadAllBytes(existingCachePath)),"Actual startup preserves the schema2 cache and its conflict history byte-for-byte");
+                Save(employedWindow,Path.Combine(folder,"airport-cache-schema2-startup.png"));
                 Check(employedModel.Jobs.Offers.Count>0&&employedModel.Jobs.Offers.All(x=>x.Employer=="Fly Eros"),"MainWindow acceptance enters isolated employer gameplay and initializes its board");
-                ((TabControl)employedWindow.FindName("MainTabs")).SelectedItem=((TabControl)employedWindow.FindName("MainTabs")).Items.Cast<TabItem>().Single(x=>x.Header?.ToString()=="Jobs");Pump();
+                var home=(FlightDeskControl)employedWindow.FindName("Home");
+                Check(home.IsVisible && home.DataContext is FlightBriefing {Flights.Count:>0},"Career starts on Flight desk with actual jobs");
+                Save(employedWindow,Path.Combine(folder,"flight-desk.png"));
+                var review=Descendants<Button>(home).First(b=>b.DataContext is DeskFlight {Destination:DeskDestination.Jobs});
+                review.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump();
+                Check(((TabItem)employedWindow.FindName("JobsTab")).IsSelected && employedModel.Jobs.SelectedOffer?.JobId==((DeskFlight)review.DataContext).Id &&
+                    employedModel.Jobs.ReservedJobs.Count==0,"Desk opens the exact offer without accepting it");
                 var offerGrid=Descendants<DataGrid>(employedWindow).Single(x=>x.GetBindingExpression(ItemsControl.ItemsSourceProperty)?.ParentBinding.Path.Path=="Offers");
+                Check(Descendants<TextBlock>(offerGrid).Any(t=>t.IsVisible && t.Text==employedModel.Jobs.SelectedOffer?.Route &&
+                    t.TransformToAncestor(offerGrid).Transform(new Point(0,t.ActualHeight)).Y<=offerGrid.ActualHeight),
+                    "Cargo route visible alongside load details on the selected offer");
                 offerGrid.SelectedItem=employedModel.Jobs.Offers.First(x=>x.CargoMassKilograms==160);Pump();
                 var dispatch=Descendants<ComboBox>(employedWindow).Single(x=>x.GetBindingExpression(ItemsControl.ItemsSourceProperty)?.ParentBinding.Path.Path=="CompanyAircraftChoices");
-                Check(dispatch.Items.Count==1,"160 kg industrial fixture permits Caravan only");dispatch.SelectedIndex=0;Pump();
+                Check(dispatch.Items.Cast<CompanyAircraftType>().Any(x=>x.Id=="c208"),"Company destination/type eligibility includes Caravan; mass budgets are advisory");dispatch.SelectedItem=dispatch.Items.Cast<CompanyAircraftType>().Single(x=>x.Id=="c208");Pump();
                 Save(employedWindow,Path.Combine(folder,"company-jobs.png"));
                 var reserve=Descendants<Button>(employedWindow).Single(x=>x.Content?.ToString()=="Accept and reserve job");reserve.Command.Execute(reserve.CommandParameter);await Task.Delay(250);Pump();
                 Check(employedModel.Jobs.ReservedJobs.Count==1&&employedModel.Jobs.ReservedJobs[0].CompanyAircraftTypeId=="c208","Aircraft selector and bound accept command reserve company dispatch: "+employedModel.Jobs.Error);
-                employedWindow.Close();result=0;
+                var assigned=employedModel.Fleet.Aircraft.First(a=>a.CompanyTypeId=="c208");
+                employedModel.Fleet.SelectedAirframeId=assigned.Id;
+                var mainTabs=(TabControl)employedWindow.FindName("MainTabs");
+                mainTabs.SelectedItem=employedWindow.FindName("DeskTab");await Task.Delay(150);Pump();
+                Check(home.DataContext is FlightBriefing b && b.Flights.First().Active,"Reserved shipment is now first on the flight desk");
+                Descendants<Button>(home).First(b=>b.DataContext is DeskFlight {Destination:DeskDestination.Cargo}).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump();
+                Check(((TabItem)employedWindow.FindName("CargoTab")).IsSelected,"Active shipment leads to the manifest");
+                var cargoPanel=Descendants<CargoJourneyControl>(employedWindow).Single();
+                var picker=(ComboBox)cargoPanel.FindName("CargoAircraft");
+                Check(picker.IsVisible && picker.SelectedItem is FleetAircraftRow row && row.Id==assigned.Id,
+                    "Cargo manifest opens with an assigned company airframe");
+                picker.IsDropDownOpen=true;
+                await Task.Delay(250);Pump();
+                var item=picker.ItemContainerGenerator.ContainerFromIndex(picker.SelectedIndex) as ComboBoxItem;
+                item?.UpdateLayout();Pump();
+                var labels=item is null ? [] : Descendants<TextBlock>(item).Select(t=>
+                    string.Concat(t.Inlines.OfType<System.Windows.Documents.Run>().Select(run=>run.Text))).ToArray();
+                var expected=(FleetAircraftRow)picker.SelectedItem;
+                Check(picker.IsDropDownOpen && item is {IsVisible:true} && labels.Contains(expected.Type+" · "+assigned.Registration),
+                    $"Cargo picker renders read-only type and registration (index {picker.SelectedIndex}, visible {item?.IsVisible}, rows {string.Join("/",labels)})");
+                picker.IsDropDownOpen=false;Pump();
+                Check(Descendants<TextBlock>(picker).Any(t=>t.IsVisible && t.ActualHeight>0 && t.ActualWidth>0 &&
+                    string.Concat(t.Inlines.OfType<System.Windows.Documents.Run>().Select(run=>run.Text))==expected.Type+" · "+assigned.Registration),
+                    "Closed cargo picker visibly retains assigned type and registration");
+                Save(employedWindow,Path.Combine(folder,"company-cargo-manifest.png"));
+                employedWindow.Close();
+                await CheckPassengerTransfers(folder);
+                await CheckPlayableAlpha(folder);
+                await CheckEnterprises(folder);
+                await CheckCargoJourney(folder);
+                await CheckOffshoreMissions(folder);
+                result=0;
             }
             catch(Exception e){Console.Error.WriteLine(e);}
             finally{app.Shutdown(result);}
         };
         app.Run();return result;
+    }
+    private static async Task CheckPassengerTransfers(string folder)
+    {
+        var now = DateTimeOffset.Parse("2026-10-29T12:00:00Z"); var clock = now;
+        var employer = CareerCatalogue.Employers.Single(x => x.Category == "Offshore");
+        var destinations = new EmployerDestinationCatalogue([new("FYWB", "Approved", "FYWB", -23, 15, "Synthetic WPF passenger fixture", now, [])]);
+        var store = new MemoryEconomyStateStore(); var physical = new FrontierAirportBuilder.TestFixtures.SyntheticPassengerAircraft(); var airframe = Guid.NewGuid();
+        var service = new PassengerTransfersService(store, employer, destinations,
+            () => [new("Synthetic Vision Jet", "SF50", "vision-jet")], () => clock) { SelectedAirframe = () => airframe, Payload = new(store, physical, physical, () => "synthetic", physical.WaitForRetentionAsync) };
+        var vm = new PassengerTransfersViewModel(service); var control = new PassengerTransfersControl { DataContext = vm };
+        var host = new Window { Content = control, Width = 1250, Height = 850, ShowInTaskbar = false }; host.Show();
+        await vm.RefreshAsync(); Pump();
+        var grid = (DataGrid)control.FindName("TransfersGrid");
+        grid.SelectedItem = vm.Transfers.First(x => x.Destination.Name.Contains("FYAR")); Pump();
+        var assigned = vm.SelectedTransfer!;
+        var aircraft = (ComboBox)control.FindName("PassengerAircraft"); aircraft.SelectedIndex = 0; Pump();
+        var reserve = (Button)control.FindName("AcceptTransfer");
+        Check(reserve.Command.CanExecute(null), "Passenger reserve command is bound to eligible aircraft"); reserve.Command.Execute(null);
+        while (vm.IsBusy) await Task.Delay(10); Pump();
+        Check(vm.SelectedTransfer?.State == PassengerTransferState.Reserved, "Passenger reservation uses the actual bound control: " + vm.Error);
+        ((TextBox)control.FindName("PassengerManifestWeights")).Text = "82"; Pump();
+        var manifest = (Button)control.FindName("ConfirmPassengerManifest"); Check(manifest.Command.CanExecute(null), "Manifest command is bound to the reserved passenger group");
+        manifest.Command.Execute(null); while (vm.IsBusy) await Task.Delay(10); Pump();
+        Check(service.SelectedTransport?.Group.WeightKilograms == 82, "Actual manifest input confirms declared passenger weight: " + vm.Error);
+        async Task Sample(int second, bool destination = false, bool ground = true)
+        {
+            clock = now.AddSeconds(second);
+            physical.Sample = new(clock, "Synthetic Vision Jet", "SF50", destination ? assigned.Destination.Latitude : assigned.Origin.Latitude,
+                destination ? assigned.Destination.Longitude : assigned.Origin.Longitude, ground ? 500 : 2000, 0, ground ? 0 : 100, ground);
+            await vm.ObserveAsync(physical.Sample); Pump();
+        }
+        for (var i = 0; i <= 10; i++) await Sample(i);
+        Check(vm.SelectedTransfer?.Id == assigned.Id && (grid.SelectedItem as PassengerTransfer)?.Id == assigned.Id,
+            "Actual passenger row selection survives telemetry snapshot refresh");
+        Check((aircraft.SelectedItem as CompanyAircraftType)?.Id == "vision-jet", "Passenger aircraft selection survives telemetry refresh");
+        var board = (Button)control.FindName("BoardPassengers"); Check(board.Command.CanExecute(null), "Passenger boarding control qualifies at origin"); board.Command.Execute(null);
+        while (vm.IsBusy) await Task.Delay(10); Pump();
+        Check(vm.SelectedTransfer?.State == PassengerTransferState.Boarded, "Passenger boarding persists via production command: " + vm.Error);
+        Check(physical.Weights[2] == 82 && physical.Weights[5] == 33 && physical.FuelWrites == 0, "Synthetic physical boarding preserves cargo and fuel");
+        for (var i = 11; i <= 71; i++) await Sample(i, i > 11, false);
+        for (var i = 72; i <= 82; i++) await Sample(i, true);
+        var disembark = (Button)control.FindName("DisembarkPassengers"); Check(disembark.Command.CanExecute(null), "Passenger disembark control requires qualified arrival");
+        disembark.Command.Execute(null); while (vm.IsBusy) await Task.Delay(10); Pump();
+        Check(vm.SelectedTransfer?.State == PassengerTransferState.Delivered && service.Balance == 13.33m, "Passenger completion renders one hourly wage: " + vm.Error);
+        Check(physical.Weights[2] == 0 && physical.Weights[5] == 33 && physical.Writes == 2, "Synthetic physical unloading removes owned weight once");
+        Check(vm.Status.Contains("Transfer completed") && !vm.Status.Contains("Disembark to complete"), "Completed passenger status no longer prompts delivery");
+        Check(!disembark.Command.CanExecute(null), "Completed passenger control prevents repeated disembarkation");
+        Save(host, Path.Combine(folder, "offshore-passenger-completed.png")); host.Close();
     }
     private static void Pump()=>Dispatcher.CurrentDispatcher.Invoke(()=>{},DispatcherPriority.ApplicationIdle);
     private static void Check(bool ok,string message){if(!ok)throw new Exception(message);Console.WriteLine("PASS: "+message);}

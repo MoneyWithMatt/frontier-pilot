@@ -1,4 +1,6 @@
 using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using FrontierAirportBuilder.Core;
 using FrontierAirportBuilder.MsfsSdk;
 using FrontierAirportBuilder.Workflow;
@@ -84,12 +86,13 @@ public sealed class SimulatorAirportLookupTests : IDisposable
         Assert.False(catalogue.Diagnose("Safari").Single(x=>x.Identifier=="FYNG").Enabled);
         catalogue.ApplySimulatorCache(store.Save(Scan()));Assert.NotNull(catalogue.Find(first.StableId));Assert.Empty(catalogue.Diagnose().Where(x=>x.Enabled));
     }
-    [Fact] public void ReviewsOverrideAutomaticResolutionAndResetPreservesCache()
+    [Fact] public void PilotReportsRemainAdvisoryAndResetPreservesCache()
     {
         new SimulatorAirportStore(root).Save(All());var reviews=new DestinationReviewStore(root);
         reviews.Save(new("FYNG","Needs scenery","FYNG",null,null,"Synthetic review",Now,[]));
         new CareerStore(root).RequestReset(true);new CareerStore(root).Load();
-        Assert.False(reviews.Load().Diagnose("Safari").Single(x=>x.Identifier=="FYNG").Enabled);
+        Assert.True(reviews.Load().Diagnose("Safari").Single(x=>x.Identifier=="FYNG").Enabled);
+        Assert.Contains("Needs scenery",reviews.Load().Diagnose("Safari").Single(x=>x.Identifier=="FYNG").Reason);
         Assert.NotNull(new SimulatorAirportStore(root).Load());
     }
     [Fact] public void CorruptAndFutureCacheIsPreservedInsteadOfOverwritten()
@@ -99,6 +102,105 @@ public sealed class SimulatorAirportLookupTests : IDisposable
         {
             File.WriteAllText(path,value);Assert.ThrowsAny<Exception>(()=>new SimulatorAirportStore(root).Save(All()));Assert.Equal(value,File.ReadAllText(path));
         }
+    }
+    [Fact] public void LegacySchemaOneWithoutConflictsLoadsWithoutRewriting()
+    {
+        Directory.CreateDirectory(root);var path=Path.Combine(root,"simulator-airports.json");
+        var data=new SimulatorAirportCache(1,All(),[]);
+        var json=JsonNode.Parse(JsonSerializer.Serialize(data))!.AsObject();json.Remove("Conflicts");
+        File.WriteAllText(path,json.ToJsonString());var before=File.ReadAllBytes(path);
+        Assert.Empty(new DestinationReviewStore(root).Load().SimulatorCache!.Conflicts);
+        Assert.Equal(before,File.ReadAllBytes(path));
+    }
+    [Fact] public void ExistingSchemaTwoConflictsLoadThroughCareerStartupAndSurviveRefresh()
+    {
+        Directory.CreateDirectory(root);var path=Path.Combine(root,"simulator-airports.json");
+        var scan=Scan(new("FYWE",-22.6,17),new("FYNG",-22,16));
+        var routes=scan.Airports.Select(a=>new SavedSimulatorAirport(a,Now,"Synthetic historical route")).ToArray();
+        var conflict=new SavedAirportConflict("FYNG","Facility point conflicts with published geography by over 5 NM; reconcile identity",Now);
+        var data=new SimulatorAirportCache(2,scan,routes){Conflicts=[conflict]};
+        File.WriteAllText(path,JsonSerializer.Serialize(data));var before=File.ReadAllBytes(path);
+        var catalogue=new DestinationReviewStore(root).Load();
+        Assert.Equal(conflict,Assert.Single(catalogue.SimulatorCache!.Conflicts));Assert.Equal(before,File.ReadAllBytes(path));
+        var destination=catalogue.Diagnose("Safari").Single(d=>d.Identifier=="FYNG");
+        Assert.False(destination.Enabled);Assert.Equal(conflict.Reason,destination.Reason);
+        var refreshed=new SimulatorAirportStore(root).Save(scan with {ObservedUtc=Now.AddHours(1)});
+        Assert.Equal(2,refreshed.SchemaVersion);Assert.Equal(conflict,Assert.Single(refreshed.Conflicts));Assert.Equal(routes,refreshed.Routes);
+        Assert.Equal(conflict.Reason,new DestinationReviewStore(root).Load().SimulatorCache!.Problem("FYNG"));
+    }
+    [Fact]
+    public void EarlierExtendedCatalogueLoadsAsHistoryWithoutAddingJobDestinations()
+    {
+        Directory.CreateDirectory(root);
+        var path=Path.Combine(root,"simulator-airports.json");
+        string[] historical=["FYAM","FYDC","FYEA","FYGB","FYHH","FYHI","FYKN","FYKR","FYNA","FYSO","FYWD"];
+        var scan=Scan(All().Airports.Concat(historical.Select(id=>new SimulatorAirport(id,-22,16))).ToArray());
+        var routes=scan.Airports.Select(a=>new SavedSimulatorAirport(a,Now,"Synthetic earlier scan")).ToArray();
+        var conflicts=new[]{new SavedAirportConflict("FYWD","Retained historical warning",Now),
+            new SavedAirportConflict("FYNG","Retained active warning",Now)};
+        var cache=new SimulatorAirportCache(2,scan,routes){Conflicts=conflicts};
+        File.WriteAllText(path,JsonSerializer.Serialize(cache));
+        var before=File.ReadAllBytes(path);
+        var catalogue=new DestinationReviewStore(root).Load();
+        Assert.Equal(before,File.ReadAllBytes(path));
+        Assert.Equal(scan.Airports,catalogue.SimulatorCache!.Scan.Airports);
+        Assert.DoesNotContain(catalogue.Diagnose(),d=>historical.Contains(d.Identifier));
+        Assert.DoesNotContain(catalogue.Diagnose(),d=>d.Identifier=="FYNG"&&d.Enabled);
+        var refreshed=new SimulatorAirportStore(root).Save(scan with {ObservedUtc=Now.AddHours(1)});
+        Assert.DoesNotContain(refreshed.Scan.Airports,a=>historical.Contains(a.Identifier));
+        var reloaded=new DestinationReviewStore(root).Load().SimulatorCache!;
+        Assert.Equal(routes,reloaded.Routes);
+        Assert.Equal(conflicts,reloaded.Conflicts);
+    }
+
+    [Theory]
+    [InlineData(1,"FYAM",0,true)]
+    [InlineData(2,"FAKE",0,true)]
+    [InlineData(2,"FAKE",0,false)]
+    [InlineData(2,"FYAM",91,true)]
+    [InlineData(2,"FYAM",91,false)]
+    public void InvalidScanOrHistoricalRouteCannotBeOverwritten(int schema,string id,double latitude,bool inScan)
+    {
+        Directory.CreateDirectory(root);
+        var path=Path.Combine(root,"simulator-airports.json");
+        var airport=new SimulatorAirport(id,latitude,16);
+        var data=new SimulatorAirportCache(schema,inScan?Scan(airport):All(),
+            inScan?[]:[new SavedSimulatorAirport(airport,Now,"Synthetic")]);
+        File.WriteAllText(path,JsonSerializer.Serialize(data));
+        var before=File.ReadAllBytes(path);
+        Assert.Throws<IOException>(()=>new DestinationReviewStore(root).Load());
+        Assert.Throws<IOException>(()=>new SimulatorAirportStore(root).Save(All()));
+        Assert.Equal(before,File.ReadAllBytes(path));
+    }
+    [Theory][InlineData("null")][InlineData("duplicate")][InlineData("identifier")][InlineData("reason")][InlineData("timestamp")][InlineData("unknown")][InlineData("future")]
+    public void InvalidSchemaTwoOrUnknownMembersNeverOverwriteCache(string issue)
+    {
+        Directory.CreateDirectory(root);var path=Path.Combine(root,"simulator-airports.json");
+        var conflict=new SavedAirportConflict("FYNG","Synthetic identity conflict",Now);
+        var json=JsonNode.Parse(JsonSerializer.Serialize(new SimulatorAirportCache(2,All(),[]){Conflicts=[conflict]}))!;
+        switch(issue)
+        {
+            case "null":json["Conflicts"]=null;break;
+            case "duplicate":json["Conflicts"]!.AsArray().Add(json["Conflicts"]![0]!.DeepClone());break;
+            case "identifier":json["Conflicts"]![0]!["Identifier"]="UNKNOWN";break;
+            case "reason":json["Conflicts"]![0]!["Reason"]="";break;
+            case "timestamp":json["Conflicts"]![0]!["ObservedUtc"]=DateTimeOffset.MinValue;break;
+            case "unknown":json["UnexpectedFutureField"]=true;break;
+            case "future":json["SchemaVersion"]=3;break;
+        }
+        File.WriteAllText(path,json.ToJsonString());var bytes=File.ReadAllBytes(path);
+        Assert.ThrowsAny<Exception>(()=>new DestinationReviewStore(root).Load());
+        Assert.ThrowsAny<Exception>(()=>new SimulatorAirportStore(root).Save(All()));
+        Assert.Equal(bytes,File.ReadAllBytes(path));
+    }
+    [Theory][InlineData(false)][InlineData(true)]
+    public void NewIdentityConflictsRemainLatchedAfterCleanScan(bool ambiguous)
+    {
+        var store=new SimulatorAirportStore(root);var original=Scan(new SimulatorAirport("FYNG",-22,16));store.Save(original);
+        store.Save(ambiguous?Scan(new("FYNG",-22,16),new("FYNG",-21,16)):Scan(new SimulatorAirport("FYNG",-21,16)));
+        var refreshed=store.Save(original);
+        Assert.Single(refreshed.Conflicts);Assert.Equal(original.Airports.Single(),Assert.Single(refreshed.Routes).Airport);
+        Assert.NotNull(refreshed.Problem("FYNG"));
     }
     public void Dispose(){if(Directory.Exists(root))Directory.Delete(root,true);}
 }

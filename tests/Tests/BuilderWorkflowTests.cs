@@ -3,7 +3,7 @@ using FrontierAirportBuilder.MsfsSdk;
 using FrontierAirportBuilder.Workflow;
 namespace FrontierAirportBuilder.Tests;
 
-public class BuilderViewModelTests
+public class BuilderViewModelTests : TemporaryDirectoryTest
 {
     private sealed class Fake : IBuilderServices
     {
@@ -16,19 +16,19 @@ public class BuilderViewModelTests
         public Task<string> InstallAsync(BuiltAirport b, IProgress<string> p, CancellationToken t) { Installs++; if(Fail) throw new IOException("MSFS running"); return Task.FromResult("installed"); }
         public void OpenPath(string p) { }
     }
-    private static async Task<BuilderViewModel> Ready(Fake f) { var v=new BuilderViewModel(f,"sdk"); await v.CheckAsync(); await v.CaptureAsync(); v.AirportName="Test";v.Identifier="FPNEW";v.SiteConfirmed=true;v.HasRunway=true;await v.ValidateAsync();return v; }
-    [Fact] public async Task InvalidInputNeverBuilds() { var f=new Fake(); var v=new BuilderViewModel(f,"sdk"); await v.BuildAsync();Assert.Equal(0,f.Builds);Assert.NotEmpty(v.Error); }
+    private async Task<BuilderViewModel> Ready(Fake f) { var v=new BuilderViewModel(f,"sdk",careerStore:new CareerStore(Root)); await v.CheckAsync(); await v.CaptureAsync(); v.AirportName="Test";v.Identifier="FPNEW";v.SiteConfirmed=true;v.HasRunway=true;await v.ValidateAsync();return v; }
+    [Fact] public async Task InvalidInputNeverBuilds() { var f=new Fake(); var v=new BuilderViewModel(f,"sdk",careerStore:new CareerStore(Root)); await v.BuildAsync();Assert.Equal(0,f.Builds);Assert.NotEmpty(v.Error); }
     [Fact] public async Task CompleteFlowAndEditsInvalidatePackage() { var f=new Fake();var v=await Ready(f);Assert.Equal("09 / 27",v.Designators);await v.BuildAsync();Assert.True(v.InstallCommand.CanExecute(null));await v.InstallAsync();Assert.Contains("Restart",v.Status);Assert.Equal(1,f.Installs);v.Length="250";Assert.Null(v.Built);Assert.False(v.InstallCommand.CanExecute(null)); }
     [Theory] [InlineData("NaN")] [InlineData("-1")] [InlineData("abc")] public async Task InvalidDimensionsRefuse(string value) {var f=new Fake();var v=await Ready(f);v.Length=value;await v.BuildAsync();Assert.Equal(0,f.Builds);}
     [Theory] [InlineData("FPT1")] [InlineData("FPSC")] public async Task ProofIdsProtected(string id) {var f=new Fake();var v=await Ready(f);v.Identifier=id;await v.BuildAsync();Assert.Equal(0,f.Builds);}
-    [Fact] public async Task CaptureCancellationHasNoFallback() {var f=new Fake{Wait=true};var v=new BuilderViewModel(f,"sdk");await v.CheckAsync();var task=v.CaptureAsync();Assert.True(v.IsBusy);Assert.False(v.BuildCommand.CanExecute(null));v.Cancel();await task;Assert.False(v.IsBusy);Assert.Null(v.Survey);Assert.Contains("Cancelled",v.Status);}
+    [Fact] public async Task CaptureCancellationHasNoFallback() {var f=new Fake{Wait=true};var v=new BuilderViewModel(f,"sdk",careerStore:new CareerStore(Root));await v.CheckAsync();var task=v.CaptureAsync();Assert.True(v.IsBusy);Assert.False(v.BuildCommand.CanExecute(null));v.Cancel();await task;Assert.False(v.IsBusy);Assert.Null(v.Survey);Assert.Contains("Cancelled",v.Status);}
     [Fact] public async Task CaptureFailureClearsOldSurvey() {var f=new Fake();var v=await Ready(f);f.Fail=true;await v.CaptureAsync();Assert.Null(v.Survey);Assert.Contains("Avatar unavailable",v.Error);}
     [Fact] public async Task BuildFailureCannotInstall() {var f=new Fake();var v=await Ready(f);f.Fail=true;await v.BuildAsync();Assert.Null(v.Built);Assert.Contains("Compiler failed",v.Error);Assert.False(v.IsBusy);}
     [Fact] public async Task InstallationFailureCanRetry() {var f=new Fake();var v=await Ready(f);await v.BuildAsync();f.Fail=true;await v.InstallAsync();Assert.Equal("",v.InstalledPath);Assert.Contains("MSFS running",v.Error);Assert.True(v.InstallCommand.CanExecute(null));}
     [Fact] public async Task InvalidPointFromServiceCannotEnableValidation()
     {
         var f=new Fake{Point=new(-22,14,double.NaN,90,10,0,0)};
-        var v=new BuilderViewModel(f,"sdk");await v.CheckAsync();await v.CaptureAsync();
+        var v=new BuilderViewModel(f,"sdk",careerStore:new CareerStore(Root));await v.CheckAsync();await v.CaptureAsync();
         Assert.Equal(WorkflowState.Error,v.State);Assert.Null(v.Survey);Assert.False(v.ValidateCommand.CanExecute(null));
     }
     [Fact] public async Task ReconnectingClearsPreviouslyValidatedWork()
@@ -46,7 +46,7 @@ public class BuilderViewModelTests
     }
     [Fact] public async Task BusyCaptureRefusesInputChangesAndReentry()
     {
-        var f=new Fake{Wait=true};var v=new BuilderViewModel(f,"sdk");await v.CheckAsync();
+        var f=new Fake{Wait=true};var v=new BuilderViewModel(f,"sdk",careerStore:new CareerStore(Root));await v.CheckAsync();
         var pending=v.CaptureAsync();v.SdkRoot="other";await v.CheckAsync();
         Assert.Equal("sdk",v.SdkRoot);Assert.True(v.IsBusy);
         v.Cancel();await pending;Assert.Equal(WorkflowState.Cancelled,v.State);Assert.True(v.CaptureCommand.CanExecute(null));

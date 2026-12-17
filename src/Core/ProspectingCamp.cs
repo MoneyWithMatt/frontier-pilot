@@ -45,7 +45,8 @@ public sealed record EconomicSite(string Id, string AirportDefinitionId, string 
     string LocationId, string OwnerId, double Latitude, double Longitude, DateTimeOffset FoundedUtc,
     VerifiedSitePresenceEvidence FoundingPresence);
 public sealed record EconomicOperation(string Id, string SiteId, string ArchetypeId, string OwnerId,
-    int PrototypeDay, string Status, string LastConstraint);
+    int PrototypeDay, string Status, string LastConstraint)
+{ public string? CompanyId {get;init;} }
 public sealed record OperationTickRecord(string Id, string CommandId, string OperationId, int PrototypeDay,
     decimal InputConsumed, decimal OutputProduced, string Result, DateTimeOffset OccurredUtc);
 
@@ -107,11 +108,11 @@ public static class ProspectingCampKernel
             throw new InvalidOperationException("Live avatar presence is no longer fresh.");
         var player = world.Players.Single(x => x.Id == EmployedCargoPrototype.PlayerId);
         var archetype = OperationArchetypeCatalogue.ProspectingCamp;
-        if (EconomyLedger.Balance(world, player.Id, player.CurrencyCode) < archetype.FoundingCost)
+        if (PlayerLogisticsKernel.AvailableFunds(world, player.Id, player.CurrencyCode) < archetype.FoundingCost)
             throw new InvalidOperationException($"Founding requires {DollarDisplay.Format(archetype.FoundingCost)} from the authoritative ledger balance.");
 
         var stem = candidate.AirportDefinitionId;
-        var siteId = EconomyIds.Derive("site-", stem); var locationId = EconomyIds.Derive("operation-location-", stem);
+        var siteId = EconomyIds.Derive("site-", stem); var locationId = world.AirportDevelopments.LastOrDefault(d=>d.AirportId.ToString("N")==stem)?.Endpoint.Id??EconomyIds.Derive("operation-location-", stem);
         var operationId = EconomyIds.Derive("operation-", stem);
         var site = new EconomicSite(siteId, stem, candidate.Identifier, candidate.Name, locationId, player.Id,
             candidate.Latitude, candidate.Longitude, occurredUtc, evidence);
@@ -119,7 +120,7 @@ public static class ProspectingCampKernel
         var resources = world.Resources.ToList();
         AddResource(resources, new(OperationArchetypeCatalogue.RationsResourceId, "Rations", "operation-supplies", "kg"));
         AddResource(resources, new(OperationArchetypeCatalogue.RawMineralsResourceId, "Raw Minerals", "unprocessed-output", "kg"));
-        var locations = world.Locations.Append(new EconomicLocation(locationId, candidate.Name + " Prospecting Camp",
+        var locations = world.Locations.Where(l=>l.Id!=locationId).Append(new EconomicLocation(locationId, candidate.Name + " Prospecting Camp",
             EconomicLocationKind.OperationSite, EconomicOwnerKind.Player, EconomicLocationStatus.ActiveOperation)).ToArray();
         var inventories = world.Inventories.ToList(); var inventoryLedger = world.InventoryLedger.ToList();
         foreach (var storage in archetype.Storage)
@@ -214,6 +215,7 @@ public static class OperationJobBoard
         var inventoryLedger = world.InventoryLedger.ToList(); bool changed = false;
         foreach (var operation in world.Operations.OrderBy(x => x.Id, StringComparer.Ordinal))
         {
+            if(operation.CompanyId is not null)continue; // Owned companies publish funded logistics rather than new SYSTEM subsidies.
             var site = world.Sites.Single(x => x.Id == operation.SiteId); var a = OperationArchetypeCatalogue.Get(operation.ArchetypeId);
             var rations = inventories.Single(x => x.LocationId == site.LocationId && x.ResourceId == a.Process.InputResourceId);
             var minerals = inventories.Single(x => x.LocationId == site.LocationId && x.ResourceId == a.Process.OutputResourceId);

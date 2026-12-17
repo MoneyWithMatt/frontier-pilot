@@ -9,12 +9,13 @@ public static class DollarDisplay
 
 public sealed record PilotWage(string FlightId, string EmployerId, string EmployerName, long AirborneTicks, decimal HourlyRate)
 {
+    public decimal TipRate {get;init;}
     public decimal Amount => decimal.Round(AirborneTicks / (decimal)TimeSpan.TicksPerHour * HourlyRate, 2, MidpointRounding.AwayFromZero);
     public PilotWage EnsureValid()
     {
         EconomyValidation.Id(FlightId,nameof(FlightId)); EconomyValidation.Id(EmployerId,nameof(EmployerId));
         EconomyValidation.Text(EmployerName,nameof(EmployerName),160);
-        if(AirborneTicks<0 || HourlyRate<=0)throw new InvalidDataException("Invalid pilot wage evidence.");
+        if(AirborneTicks<0 || HourlyRate<=0 || TipRate is <0 or >1)throw new InvalidDataException("Invalid pilot wage evidence.");
         return this;
     }
     public string Summary => $"{EmployerName} — Pilot wages · {TimeSpan.FromTicks(AirborneTicks).TotalMinutes:0.##} min @ {DollarDisplay.Format(HourlyRate)}/hr · {DollarDisplay.Format(Amount)}";
