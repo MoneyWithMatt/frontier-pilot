@@ -32,3 +32,9 @@ None for the reader repair. Updated executable still needs exact-artifact launch
 
 ## Open design decisions
 None.
+
+## Alpha.4 correction for the second startup error
+
+Alpha.3 understood Conflicts but validated every airport against only the current 53 research rows. The schema 2 writer at 6c03807 also called CuratedNamibiaDestinations.Extend. Accept its eleven additional identifiers for reading scan rows, retained routes and conflicts in schema 2. Keep the current catalogue authoritative for new scans and offers. Reject unrelated identifiers, invalid coordinates, malformed records and unsupported schemas. Do not clear technical warnings or change any airport approval, tracking or flight qualification rule.
+
+Regression must include an extended identifier in the actual synthetic WPF startup fixture and cover all eleven in the workflow tests. An isolated, private copy can reproduce the old failure and verify startup services. No save data or logs from that copy belong in the repository.

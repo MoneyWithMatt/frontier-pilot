@@ -118,10 +118,11 @@ internal static partial class Program
                 // Reproduce a cache written by the earlier airport-review branch. Startup
                 // must enter gameplay without dropping its conflicts or rewriting the file.
                 var cacheRows=EmployerDestinationCatalogue.Research.Where(r=>r.Identifier.Length>0).DistinctBy(r=>r.Identifier)
-                    .Select(r=>new FrontierAirportBuilder.MsfsSdk.SimulatorAirport(r.Identifier,-22.5,16)).ToArray();
+                    .Select(r=>new FrontierAirportBuilder.MsfsSdk.SimulatorAirport(r.Identifier,-22.5,16))
+                    .Append(new("FYAM",-22.2,16)).ToArray();
                 var cacheTime=DateTimeOffset.UtcNow;
                 var existingCache=new SimulatorAirportCache(2,new(cacheTime,"Synthetic prior-branch scan",cacheRows),cacheRows.Select(a=>new SavedSimulatorAirport(a,cacheTime,"Synthetic retained route")).ToArray())
-                    {Conflicts=[new("FYNG","Synthetic retained identity conflict",cacheTime)]};
+                    {Conflicts=[new("FYNG","Synthetic retained identity conflict",cacheTime),new("FYAM","Historical catalogue conflict",cacheTime)]};
                 var existingCachePath=Path.Combine(careerRoot,"simulator-airports.json");
                 File.WriteAllText(existingCachePath,System.Text.Json.JsonSerializer.Serialize(existingCache));
                 var existingCacheBytes=File.ReadAllBytes(existingCachePath);

@@ -37,16 +37,24 @@ public sealed class SimulatorAirportStore(string root)
         var data = JsonSerializer.Deserialize<SimulatorAirportCache>(File.ReadAllText(path), Json) ?? throw new IOException("Empty airport cache preserved.");
         Validate(data); return data;
     }
+    // 6c03807 extended the research catalogue when writing schema 2. Accept its
+    // additional identifiers as history only. Save and job generation still
+    // select new facilities exclusively from the current research catalogue.
+    private static bool KnownIdentifier(int schema, string? id) =>
+        !string.IsNullOrEmpty(id) && (EmployerDestinationCatalogue.Research.Any(r => r.Identifier == id) ||
+            schema == 2 && id is "FYAM" or "FYDC" or "FYEA" or "FYGB" or "FYHH" or "FYHI"
+                or "FYKN" or "FYKR" or "FYNA" or "FYSO" or "FYWD");
+
     private static void Validate(SimulatorAirportCache data)
     {
         if (data.SchemaVersion is < 1 or > 2 || data.Conflicts is null ||
-            data.Conflicts.Any(c => c is null || c.ObservedUtc == default || string.IsNullOrWhiteSpace(c.Reason) || c.Reason.Length > 400 || !EmployerDestinationCatalogue.Research.Any(r => r.Identifier == c.Identifier && c.Identifier.Length > 0)) ||
+            data.Conflicts.Any(c => c is null || c.ObservedUtc == default || string.IsNullOrWhiteSpace(c.Reason) || c.Reason.Length > 400 || !KnownIdentifier(data.SchemaVersion, c.Identifier)) ||
             data.Conflicts.DistinctBy(c => c.Identifier).Count() != data.Conflicts.Length ||
             data.Scan is null || data.Scan.ObservedUtc == default || string.IsNullOrWhiteSpace(data.Scan.Source) ||
-            data.Scan.Airports is null || data.Routes is null || data.Routes.Any(x=>x.Airport is null||x.ObservedUtc==default||string.IsNullOrWhiteSpace(x.Source)) || data.Routes.DistinctBy(x => x.Airport.Identifier).Count() != data.Routes.Length)
+            data.Scan.Airports is null || data.Routes is null || data.Routes.Any(x=>x?.Airport is null||x.ObservedUtc==default||string.IsNullOrWhiteSpace(x.Source)) || data.Routes.DistinctBy(x => x.Airport.Identifier).Count() != data.Routes.Length)
             throw new IOException("Unsupported airport cache preserved.");
         foreach (var row in data.Scan.Airports.Concat(data.Routes.Select(x=>x.Airport)))
-            if (!EmployerDestinationCatalogue.Research.Any(x => x.Identifier == row.Identifier && row.Identifier.Length > 0) ||
+            if (row is null || !KnownIdentifier(data.SchemaVersion, row.Identifier) ||
                 !double.IsFinite(row.Latitude) || !double.IsFinite(row.Longitude) || row.Latitude is < -90 or > 90 || row.Longitude is < -180 or > 180)
                 throw new IOException("Invalid airport cache preserved.");
     }
