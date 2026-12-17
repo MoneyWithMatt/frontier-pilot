@@ -1,6 +1,14 @@
 # Frontier Pilot alpha 0.2 — player guide
 
-This development candidate connects employment, independent transport, airfield development and company operations. Simulator capabilities remain aircraft-specific; an aircraft listing never certifies payload stations, passenger visuals or platform operations.
+## Start on the Flight desk
+
+The desk opens with your career. Click the aircraft under your employer's name to open **Fleet**. Check the registration before loading anything. A base is your assignment, not proof of the aircraft's present location.
+
+**Choose your next flight** shows a selection of current work. Review a route, then accept on its own board. Looking at an offer never reserves it. Return to the desk to find accepted assignments first. **Open manifest** takes you to cargo handling. **Resume patrol** opens the observation screen, where you can check tracking and begin or resume the flight.
+
+After landing, finish the delivery, disembarkation or observation sign-off. Return to **Flight desk** to check recent payments and available funds. The suggested goal changes as you rent, buy or build. You can pursue a different goal at any time. For the full list of work, open the corresponding board.
+
+If there are no cargo offers, check **Career / Settings → Destination diagnostics / MSFS review**. A technical conflict at a base can block new cargo. An Offshore pilot can check **Offshore missions** for an available observation patrol while that issue is investigated. Keep the existing career and airport cache.
 
 ## Earn and acquire an aircraft
 
@@ -13,7 +21,7 @@ This development candidate connects employment, independent transport, airfield 
 
 **Freelance** unlocks automatically with independent aircraft access. It contains **Cargo**, **Passengers** and **Observation / survey**. Choose freely across original careers. Runway reports are information for your own operational decision; actual identity, station, payload and flight-proof requirements still apply.
 
-Cargo jobs show source, payment and estimates. Accept, then use **Aircraft / cargo manifest** for station assignment, outside handling confirmation, seated physical apply/readback, next-stop arming, tracking and unloading. Compatible consignments can share a multi-stop journey. Only qualified arrival plus completed delivery settles payment. A contract receives its agreed compensation; the same flight does not also earn employment wages.
+Cargo jobs show source, payment and estimates. Accept, then use **Cargo dispatch / manifest** for station assignment, outside handling confirmation, seated physical apply/readback, next-stop arming, tracking and unloading. Compatible consignments can share a multi-stop journey. Only qualified arrival plus completed delivery settles payment. A contract receives its agreed compensation. The same flight does not also earn employment wages.
 
 Passenger requests use the existing manifest: select an eligible type and independent airframe, reserve, inspect the seat/station configuration, board through physical payload readback, fly with Tracking, then disembark at the destination. Unsupported configurations refuse boarding. There are no newly qualified visible passenger models. Cancel an unboarded reservation before any payload intent if plans change; partial writes require the existing recovery/readback process.
 

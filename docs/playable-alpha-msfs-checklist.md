@@ -1,5 +1,13 @@
 # Playable alpha — manual MSFS candidate acceptance
 
+### Quick check before flying
+
+Open the Flight desk and check your pilot, aircraft, employer, funds and outstanding work. In **Aircraft → Fleet**, select an assigned aircraft. Open **Cargo dispatch / manifest** and expand the aircraft list. Check the model and registration. Close and reopen the screen. Check that the same aircraft remains selected. This check needs no payload change.
+
+Review a flight from the desk without accepting it. Verify the destination and payment on the source board. After accepting a suitable assignment, return to the desk and check that it appears first. For an observation mission, stop at base and check for **Base stop confirmed**. Verify that completion produces a single payment and that the desk shows it after reopening.
+
+### Live flight checks
+
 Use a backup or fresh isolated test profile. Record the candidate version, runtime/merge SHA, executable SHA256, simulator/SDK hashes and exact aircraft/package versions. Downloading the candidate does not authorize execution, personal-save changes, Package Tool or installation. Approve the exact artifact and scenarios under the existing local policy before running them. No steps below have been claimed as newly accepted live.
 
 1. **Employment:** start each career in a fresh test save. Select/bind an assigned airframe. Fly one qualified assignment. Check airborne hours and $400/$400/$650/$800 wages; Safari additionally pays exactly 10% once. Pause/disconnect samples must not accrue pay. Repeat completion must not change money.

@@ -142,6 +142,9 @@ internal static partial class Program
                 Check(((TabItem)employedWindow.FindName("JobsTab")).IsSelected && employedModel.Jobs.SelectedOffer?.JobId==((DeskFlight)review.DataContext).Id &&
                     employedModel.Jobs.ReservedJobs.Count==0,"Desk opens the exact offer without accepting it");
                 var offerGrid=Descendants<DataGrid>(employedWindow).Single(x=>x.GetBindingExpression(ItemsControl.ItemsSourceProperty)?.ParentBinding.Path.Path=="Offers");
+                Check(Descendants<TextBlock>(offerGrid).Any(t=>t.IsVisible && t.Text==employedModel.Jobs.SelectedOffer?.Route &&
+                    t.TransformToAncestor(offerGrid).Transform(new Point(0,t.ActualHeight)).Y<=offerGrid.ActualHeight),
+                    "Cargo route visible alongside load details on the selected offer");
                 offerGrid.SelectedItem=employedModel.Jobs.Offers.First(x=>x.CargoMassKilograms==160);Pump();
                 var dispatch=Descendants<ComboBox>(employedWindow).Single(x=>x.GetBindingExpression(ItemsControl.ItemsSourceProperty)?.ParentBinding.Path.Path=="CompanyAircraftChoices");
                 Check(dispatch.Items.Cast<CompanyAircraftType>().Any(x=>x.Id=="c208"),"Company destination/type eligibility includes Caravan; mass budgets are advisory");dispatch.SelectedItem=dispatch.Items.Cast<CompanyAircraftType>().Single(x=>x.Id=="c208");Pump();
@@ -169,6 +172,9 @@ internal static partial class Program
                 Check(picker.IsDropDownOpen && item is {IsVisible:true} && labels.Contains(expected.Type+" · "+assigned.Registration),
                     $"Cargo picker renders read-only type and registration (index {picker.SelectedIndex}, visible {item?.IsVisible}, rows {string.Join("/",labels)})");
                 picker.IsDropDownOpen=false;Pump();
+                Check(Descendants<TextBlock>(picker).Any(t=>t.IsVisible && t.ActualHeight>0 && t.ActualWidth>0 &&
+                    string.Concat(t.Inlines.OfType<System.Windows.Documents.Run>().Select(run=>run.Text))==expected.Type+" · "+assigned.Registration),
+                    "Closed cargo picker visibly retains assigned type and registration");
                 Save(employedWindow,Path.Combine(folder,"company-cargo-manifest.png"));
                 employedWindow.Close();
                 await CheckPassengerTransfers(folder);

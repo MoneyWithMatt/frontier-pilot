@@ -10,6 +10,15 @@ public class FlightDeskTests
         new(kind.ToString(),Guid.NewGuid(),"c152","Cessna 152",kind,4200,75,0,1,10,null,true,"Test fixture");
 
     [Fact]
+    public void SuggestionsShowDifferentRoutesAndKeepAllIdenticalCommitments()
+    {
+        DeskFlight Flight(string id,string route,bool active=false)=>new(id,DeskDestination.Jobs,"Cargo","Food",route,"$200","View",active);
+        var jobs=new[]{Flight("1","A"),Flight("2","A"),Flight("3","A") with {Title="Tools"},Flight("4","B"),
+            Flight("5","C",true),Flight("6","C",true)};
+        Assert.Equal(new[]{"5","6","1","4","3"},FlightDesk.Suggestions(jobs).Select(j=>j.Id));
+    }
+
+    [Fact]
     public void GoalUsesConfiguredDepositThenActualAvailableListing()
     {
         var w=World() with {AircraftListings=[Listing(AircraftOfferKind.Rental),Listing(AircraftOfferKind.Used)]};

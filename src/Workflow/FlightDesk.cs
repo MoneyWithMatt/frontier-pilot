@@ -11,6 +11,8 @@ public sealed record DeskReceipt(string Label, string Amount, string When);
 public sealed record FlightBriefing(string Pilot, string Employer, string Terms, string Aircraft, string Funds,
     DeskGoal Goal, IReadOnlyList<DeskFlight> Flights, IReadOnlyList<DeskReceipt> Receipts, string Empty)
 {
+    public string AircraftLabel => Aircraft.Length>32 && Aircraft.Contains("  ·  FP-")
+        ? Aircraft[..(Aircraft.LastIndexOf("FP-",StringComparison.Ordinal)+3)]+"…"+Aircraft[^6..] : Aircraft;
     public string Heading => Flights.Any(x=>x.Active) ? "Continue your work" : "Choose your next flight";
     public string NoReceipts => Receipts.Count==0 ? "Your first payment will appear here after you complete a flight." : "";
 }
@@ -73,10 +75,19 @@ public sealed class FlightDesk(IEconomyStateStore store, CareerProfile? profile,
                 contract?"CARGO  /  CONTRACT":"CARGO",c.CargoCategory,c.Route,
                 $"{c.CargoMassKilograms:0.##} kg  ·  {distance}{c.Payment}",active?"Open manifest":"View cargo",active));
         }
-        // Keep every commitment. Give each type a place before repeating routes.
-        var offersByType=options.Where(x=>!x.Active).GroupBy(x=>x.Destination).ToArray();
-        return options.Where(x=>x.Active).Concat(offersByType.Select(g=>g.First()))
-            .Concat(offersByType.SelectMany(g=>g.Skip(1)).Take(Math.Max(0,4-offersByType.Length)));
+        return Suggestions(options);
+    }
+
+    public static IEnumerable<DeskFlight> Suggestions(IReadOnlyList<DeskFlight> options)
+    {
+        // Keep every commitment. Sample different boards and routes before
+        // repeating a destination. The original boards still list every offer.
+        var offers=options.Where(x=>!x.Active)
+            .DistinctBy(x=>(x.Destination,x.Title,x.Route,x.Terms)).ToArray();
+        var categories=offers.DistinctBy(x=>x.Destination).ToArray();
+        var routes=offers.DistinctBy(x=>x.Route);
+        return options.Where(x=>x.Active).Concat(categories.Concat(routes).Concat(offers)
+            .DistinctBy(x=>(x.Destination,x.Id)).Take(Math.Max(4,categories.Length)));
     }
 
     public static DeskGoal NextGoal(EconomyWorld w, AircraftMarketPolicy policy, decimal cash)
