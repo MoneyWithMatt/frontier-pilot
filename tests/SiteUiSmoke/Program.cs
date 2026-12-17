@@ -141,6 +141,20 @@ internal static partial class Program
                 Save(employedWindow,Path.Combine(folder,"company-jobs.png"));
                 var reserve=Descendants<Button>(employedWindow).Single(x=>x.Content?.ToString()=="Accept and reserve job");reserve.Command.Execute(reserve.CommandParameter);await Task.Delay(250);Pump();
                 Check(employedModel.Jobs.ReservedJobs.Count==1&&employedModel.Jobs.ReservedJobs[0].CompanyAircraftTypeId=="c208","Aircraft selector and bound accept command reserve company dispatch: "+employedModel.Jobs.Error);
+                var assigned=employedModel.Fleet.Aircraft.First(a=>a.CompanyTypeId=="c208");
+                employedModel.Fleet.SelectedAirframeId=assigned.Id;
+                var mainTabs=(TabControl)employedWindow.FindName("MainTabs");
+                mainTabs.SelectedItem=employedWindow.FindName("CargoTab");Pump();
+                var cargoPanel=Descendants<CargoJourneyControl>(employedWindow).Single();
+                var picker=(ComboBox)cargoPanel.FindName("CargoAircraft");
+                Check(picker.IsVisible && picker.SelectedItem is FleetAircraftRow row && row.Id==assigned.Id,
+                    "Cargo manifest opens with an assigned company airframe");
+                picker.IsDropDownOpen=true;Pump();
+                Check(picker.ItemContainerGenerator.ContainerFromItem(picker.SelectedItem) is ComboBoxItem item &&
+                    Descendants<TextBlock>(item).Any(t=>t.Text.Contains(assigned.Registration)),
+                    "Cargo picker renders read-only type and registration");
+                picker.IsDropDownOpen=false;Pump();
+                Save(employedWindow,Path.Combine(folder,"company-cargo-manifest.png"));
                 employedWindow.Close();
                 await CheckPassengerTransfers(folder);
                 await CheckPlayableAlpha(folder);
