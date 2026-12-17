@@ -51,7 +51,7 @@ public sealed class EmployedCargoJobsService : IEmployedCargoJobs
         return destination is null?[]:CompanyAircraft.Choices(Employer,destination,job.CargoMassKilograms);
     }
     public string EmploymentStatus=>Employer is null?"Legacy / freelance board":$"{Employer.Name} · {Employer.WageDisplay} · paid for verified airborne time on successful delivery. {destinations!.Diagnose(Employer.Category).Count(x=>x.Enabled)} eligible destinations. "+
-        (Employer.Category=="Offshore"?"Cargo board; specialist transfers are on Passenger transfers.":"Cargo only; passenger transfers deferred.");
+        (Employer.Category=="Offshore"?"Cargo board; specialist transfers are on Passenger transfers.":"Choose a delivery to review its route and aircraft.");
     private readonly EconomyService economy;
     private readonly NamibiaLocationCatalogueDocument catalogue;
     private readonly EmployedCargoPrototypeOptions options;
@@ -308,7 +308,7 @@ public sealed class EmployedCargoJobsViewModel : INotifyPropertyChanged
         await RunAsync(() => jobs.LoadAsync(cancellationToken), "Choose one employed cargo offer.");
         if (Error == "") try { await flight.InitializeAsync(cancellationToken); } catch (Exception error) { Error = error.Message; Status = "Flight-attempt data could not be loaded. Existing files were preserved."; }
     }
-    public Task RefreshLiveAsync(CancellationToken cancellationToken = default) => RunAsync(() => jobs.LoadAsync(cancellationToken), "SYSTEM board follows real time: new offers every 3 hours; unaccepted offers expire after 6 hours.");
+    public Task RefreshLiveAsync(CancellationToken cancellationToken = default) => RunAsync(() => jobs.LoadAsync(cancellationToken), "Offers refreshed. Accepted shipments stay reserved.");
     public async Task AcceptSelectedAsync(CancellationToken cancellationToken = default)
     {
         var selected = SelectedOffer; if (selected is null) return;

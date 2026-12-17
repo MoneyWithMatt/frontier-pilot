@@ -2,7 +2,7 @@
  <Grid Margin="24"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
   <TextBlock Text="Offshore operations" Style="{StaticResource Title}"/>
   <TextBlock Grid.Row="1" Text="{Binding WagePolicy}" Margin="0,4,0,16" TextWrapping="Wrap"/>
-  <TabControl Grid.Row="2">
+  <TabControl x:Name="Modes" Grid.Row="2">
    <TabItem Header="Observation missions"><Grid Margin="12"><Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="3*"/></Grid.ColumnDefinitions>
     <DockPanel Margin="0,0,20,0"><Button DockPanel.Dock="Top" Content="Refresh mission board" Command="{Binding RefreshCommand}" HorizontalAlignment="Left"/>
      <ListBox ItemsSource="{Binding Missions}" SelectedItem="{Binding Selected}" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled"><ListBox.ItemTemplate><DataTemplate><StackPanel Margin="8">

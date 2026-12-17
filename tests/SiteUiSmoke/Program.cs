@@ -48,7 +48,8 @@ internal static partial class Program
                 heading.Text="90";heading.GetBindingExpression(TextBox.TextProperty)!.UpdateSource();Pump();
                 Check(edit.RunwayHeading==90,"Actual heading textbox updates runway");
                 Save(window,Path.Combine(folder,"runway-editor.png"));
-                foreach(var index in new[]{5,1,2,3,4}){tabs.SelectedIndex=index;Pump();Save(window,Path.Combine(folder,$"page-{index}.png"));}
+                foreach(var (name,index) in new[]{("SitesTab",5),("JobsTab",1),("FleetTab",2),("OperationsTab",3),("TrackingTab",4)})
+                {tabs.SelectedItem=window.FindName(name);Pump();Save(window,Path.Combine(folder,$"page-{index}.png"));}
                 var fleetStore=new AircraftFleetStore(Path.Combine(folder,"synthetic-fleet-"+Guid.NewGuid(),"aircraft-fleet.json"));
                 var aircraft=FleetOperations.DiscoverComponents(FleetOperations.Enrol("SYNTHETIC-1","test",new(DateTimeOffset.UtcNow,"Synthetic aircraft","Test model",-22,15,5000,90,0,true),"synthetic-package",null,DateTimeOffset.UtcNow),1);
                 fleetStore.Commit(new(1,1,aircraft.Id,[aircraft]),0);
@@ -133,7 +134,13 @@ internal static partial class Program
                 Check(existingCacheBytes.SequenceEqual(File.ReadAllBytes(existingCachePath)),"Actual startup preserves the schema2 cache and its conflict history byte-for-byte");
                 Save(employedWindow,Path.Combine(folder,"airport-cache-schema2-startup.png"));
                 Check(employedModel.Jobs.Offers.Count>0&&employedModel.Jobs.Offers.All(x=>x.Employer=="Fly Eros"),"MainWindow acceptance enters isolated employer gameplay and initializes its board");
-                ((TabControl)employedWindow.FindName("MainTabs")).SelectedItem=((TabControl)employedWindow.FindName("MainTabs")).Items.Cast<TabItem>().Single(x=>x.Header?.ToString()=="Jobs");Pump();
+                var home=(FlightDeskControl)employedWindow.FindName("Home");
+                Check(home.IsVisible && home.DataContext is FlightBriefing {Flights.Count:>0},"Career starts on Flight desk with actual jobs");
+                Save(employedWindow,Path.Combine(folder,"flight-desk.png"));
+                var review=Descendants<Button>(home).First(b=>b.DataContext is DeskFlight {Destination:DeskDestination.Jobs});
+                review.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump();
+                Check(((TabItem)employedWindow.FindName("JobsTab")).IsSelected && employedModel.Jobs.SelectedOffer?.JobId==((DeskFlight)review.DataContext).Id &&
+                    employedModel.Jobs.ReservedJobs.Count==0,"Desk opens the exact offer without accepting it");
                 var offerGrid=Descendants<DataGrid>(employedWindow).Single(x=>x.GetBindingExpression(ItemsControl.ItemsSourceProperty)?.ParentBinding.Path.Path=="Offers");
                 offerGrid.SelectedItem=employedModel.Jobs.Offers.First(x=>x.CargoMassKilograms==160);Pump();
                 var dispatch=Descendants<ComboBox>(employedWindow).Single(x=>x.GetBindingExpression(ItemsControl.ItemsSourceProperty)?.ParentBinding.Path.Path=="CompanyAircraftChoices");
@@ -144,15 +151,23 @@ internal static partial class Program
                 var assigned=employedModel.Fleet.Aircraft.First(a=>a.CompanyTypeId=="c208");
                 employedModel.Fleet.SelectedAirframeId=assigned.Id;
                 var mainTabs=(TabControl)employedWindow.FindName("MainTabs");
-                mainTabs.SelectedItem=employedWindow.FindName("CargoTab");Pump();
+                mainTabs.SelectedItem=employedWindow.FindName("DeskTab");await Task.Delay(150);Pump();
+                Check(home.DataContext is FlightBriefing b && b.Flights.First().Active,"Reserved shipment is now first on the flight desk");
+                Descendants<Button>(home).First(b=>b.DataContext is DeskFlight {Destination:DeskDestination.Cargo}).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump();
+                Check(((TabItem)employedWindow.FindName("CargoTab")).IsSelected,"Active shipment leads to the manifest");
                 var cargoPanel=Descendants<CargoJourneyControl>(employedWindow).Single();
                 var picker=(ComboBox)cargoPanel.FindName("CargoAircraft");
                 Check(picker.IsVisible && picker.SelectedItem is FleetAircraftRow row && row.Id==assigned.Id,
                     "Cargo manifest opens with an assigned company airframe");
-                picker.IsDropDownOpen=true;Pump();
-                Check(picker.ItemContainerGenerator.ContainerFromItem(picker.SelectedItem) is ComboBoxItem item &&
-                    Descendants<TextBlock>(item).Any(t=>t.Text.Contains(assigned.Registration)),
-                    "Cargo picker renders read-only type and registration");
+                picker.IsDropDownOpen=true;
+                await Task.Delay(250);Pump();
+                var item=picker.ItemContainerGenerator.ContainerFromIndex(picker.SelectedIndex) as ComboBoxItem;
+                item?.UpdateLayout();Pump();
+                var labels=item is null ? [] : Descendants<TextBlock>(item).Select(t=>
+                    string.Concat(t.Inlines.OfType<System.Windows.Documents.Run>().Select(run=>run.Text))).ToArray();
+                var expected=(FleetAircraftRow)picker.SelectedItem;
+                Check(picker.IsDropDownOpen && item is {IsVisible:true} && labels.Contains(expected.Type+" · "+assigned.Registration),
+                    $"Cargo picker renders read-only type and registration (index {picker.SelectedIndex}, visible {item?.IsVisible}, rows {string.Join("/",labels)})");
                 picker.IsDropDownOpen=false;Pump();
                 Save(employedWindow,Path.Combine(folder,"company-cargo-manifest.png"));
                 employedWindow.Close();

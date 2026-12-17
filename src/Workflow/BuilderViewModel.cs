@@ -22,6 +22,7 @@ public sealed class ActionCommand(Action execute, Func<bool>? canExecute = null)
 
 public sealed partial class BuilderViewModel : INotifyPropertyChanged
 {
+    public FlightDesk Desk { get; }
     public AircraftFleetViewModel Fleet { get; }
     public AlphaProgressionViewModel Progression { get; }
     public EnterpriseViewModel Enterprises {get;}
@@ -124,6 +125,7 @@ public sealed partial class BuilderViewModel : INotifyPropertyChanged
         var sharedPresentation=employedCargoJobs as EmployedCargoJobsService ?? new EmployedCargoJobsService(economyStore,employer:employer,destinations:employerDestinations);
         sharedPresentation.IndependentAircraftSelector=()=>Fleet.Selected?.Id;
         var aircraftMarket=new AircraftMarketService(economyStore,Fleet,()=>careerStore?.Load().AircraftBindings??[]);
+        Desk = new(economyStore,profile,employer,aircraftMarket.Policy,this);
         var freelance=new FreelanceJobsService(economyStore,sharedPresentation,()=>Fleet.Selected?.Id,[new CareerFreelanceDemandProvider(employerDestinations??new())]);
         Progression=new(aircraftMarket,freelance,Fleet,()=>Jobs.InitializeAsync());
         enterpriseService=new(economyStore,()=>Airports,sharedPresentation,employerDestinations??new());

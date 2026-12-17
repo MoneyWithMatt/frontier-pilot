@@ -64,7 +64,8 @@ public sealed partial class FlightAttemptTracker
             previous = Latest = sample;
             if (AtBase(sample, airport)) baseSince ??= sample.Position.ObservedUtc; else baseSince = null;
             BaseSeconds = baseSince is {} since ? (sample.Position.ObservedUtc - since).TotalSeconds : 0;
-            if (mission is null || !mission.Active || mission.Aircraft is null) { Reason = $"Base qualification {BaseSeconds:0} / 10 seconds."; return mission; }
+            if (mission is null || !mission.Active || mission.Aircraft is null) { Reason = BaseSeconds >= policy.RequiredStationaryDuration.TotalSeconds
+                ? "Base stop confirmed." : $"Base qualification {Math.Floor(BaseSeconds):0} / {policy.RequiredStationaryDuration.TotalSeconds:0} seconds."; return mission; }
             if (mission.ReturnReadyUtc is not null) { Reason = "Return proof retained. Stop at base and complete; no further wages accrue."; return mission; }
             if (before is not null && !continuous && !mission.RecoveryRequired)
             {
