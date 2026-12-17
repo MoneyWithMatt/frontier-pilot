@@ -1,6 +1,22 @@
 # Playable alpha 0.2 — integrated acceptance report
 
-## Current alpha.3 startup compatibility repair — 2026-12-11
+## Alpha.4 startup repair for the earlier extended catalogue
+
+Alpha.4 fixes the startup error “Invalid airport cache preserved.” Alpha.3 read the conflict records but rejected identifiers saved by the older, extended airport catalogue. The reader now recognises all eleven additional identifiers as historical records in schema 2. Existing warnings and original routes survive. Current offers still use the active catalogue. A technical warning on a base can still leave its cargo board empty.
+
+[Windows run 128](https://github.com/MoneyWithMatt/frontier-pilot/actions/runs/50045313508) tested source `a10eee3085d4e298d2078982c76057853e3842f7` via clean merge `8993c66e293ed9fd5165ab71fcce5b630f887c78` with identical trees. All 1,031 tests passed with zero failures or skips. Release compiled with zero warnings or errors. Verification guards, both WPF smoke programs, the offshore CLI and packaging passed. The synthetic career startup check included an extended catalogue identifier, entered gameplay and verified unchanged cache bytes. Live MSFS acceptance remains pending.
+
+[Windows x64 ZIP](https://github.com/MoneyWithMatt/frontier-pilot/actions/runs/50045313508/artifacts/17111022336) and [diagnostics](https://github.com/MoneyWithMatt/frontier-pilot/actions/runs/50045313508/artifacts/17110753012) matched GitHub’s digests. All 11 bundle files matched the manifest. The installed executable has ProductVersion 0.2.0-alpha.4 and FileVersion 0.2.0.3.
+
+```text
+undefined
+```
+
+[Unpublished draft for the repository owner](https://github.com/MoneyWithMatt/frontier-pilot/releases/tag/untagged-fc5f265bdab631c85860) retains both ZIPs, checksums, player guide, MSFS checklist and notes. [Startup screenshot from the synthetic Windows runner](../evidence/playable-alpha/airport-cache-extended-startup.png).
+
+The old build failed during destination validation in an isolated local reproduction. The repaired workflow loaded the same copied career, fleet and economy. The first diagnostic incorrectly assumed every career must have cargo offers. A retained base warning can prevent those offers. Further isolated checks verified market, freelance, passengers, enterprises and offshore observation, including acceptance with an assigned aircraft and persistence across a service restart. No live flight was run. The local shortcut now targets the verified Windows candidate. The original files and prior builds were preserved.
+
+## Historical alpha.3 startup compatibility repair — 2026-12-11
 
 Alpha.2 exposed a missed existing-save format: simulator-airports.json schema2 from prior airport-review work includes Conflicts; the alpha reader still understood only schema1 and blocked career startup. The repair reuses that known wire shape, accepts schema1/2 without rewriting on load, retains technical conflict warnings/original routes across scans, and still refuses malformed/future documents and unknown fields. No personal cache, career or progress is deleted/edited to work around the failure. [Repair spec](specs/airport-cache-compatibility.md).
 
