@@ -1,5 +1,15 @@
 # Playable-alpha completion handoff
 
+## Current playtest — build 8 cargo identity recovery
+
+On draft PR #11, [implementation](https://github.com/MoneyWithMatt/frontier-pilot/commit/5baaacceb2c8ab11edf7352f4054342d919ae4a4) adds [explicit company aircraft confirmation](../specs/cargo-aircraft-link.md) in the cargo footer. The prior link explained the rejected new load despite a confirmed career type. No personal records were edited. No save migration or authority change.
+
+Local SDK 8.0.424 on `2aa30a7` with the implementation in the working tree. Ran `./scripts/Invoke-Verification.ps1 -Stage BuildTest -OutputDirectory .ci-output-link8/local`, then `./scripts/Invoke-Verification.ps1 -Stage BuildTest -OutputDirectory .ci-output-link8-final` after refining the ground check. Both passed 1042/0/0. With repository caches, `.tools/dotnet/dotnet.exe build tests/SiteUiSmoke -c Release` passed. No build warnings or errors.
+
+[Hosted run 134](https://github.com/MoneyWithMatt/frontier-pilot/actions/runs/50759498683) verified clean merge `80a7156dad1ef3663ec7a8c231b3d429973edfbd`, same tree as `5baaacc`. Windows CI ran `./scripts/Invoke-Verification.ps1 -Stage BuildTest -DotnetPath dotnet`, `pwsh -NoProfile -File ./scripts/Test-VerificationGuards.ps1`, `./scripts/Invoke-Verification.ps1 -Stage Smoke -DotnetPath dotnet`, the [CLI replay](../../.github/workflows/windows-ci.yml) and `./scripts/Invoke-Verification.ps1 -Stage Package -DotnetPath dotnet`. All passed, 1042/0/0, empty WPF error logs. [Evidence and limitations](../playable-alpha-acceptance.md). Inspected the actual synthetic screenshot, TRX and package receipts. Verified both archive digests, all 11 manifest entries and six assets in [unpublished draft 490898677](https://github.com/MoneyWithMatt/frontier-pilot/releases/tag/untagged-e8675ff0aac8ebb1e174). Windows ZIP SHA256 `99bca5da28c4bea65b18fc9dba656700e7c152aae95d4eeb84309bd0c76982d0`. EXE SHA256 `e51f77f22fc2d4d954034be96a008be118cf384337e8bafb9cc813ddc38bf156`.
+
+Staged alongside build 7 after checking a fresh local backup. Verified the shortcut target without executing it. Private untracked evidence remains outside commits. No merge or publication. Next use the [manual checklist](../playable-alpha-msfs-checklist.md) to check the dialog and real station readback with player approval. No live MSFS acceptance claimed.
+
 ## Current startup repair / local playtest state — 2026-12-11
 
 Latest application commit73b147f0bc383782c80caec5c07487d2a7fbc6f6, tested clean identical-tree merged05cd5df9ff7b9b849eaa3c5c825350457ab849b. Alpha.3/FileVersion0.2.0.2 fixes schema2 airport-cache Conflicts startup compatibility, reusing prior branch6c03807 wire shape and retaining warnings/coordinates/strict validation. Screenshot report was a real missed save-format integration, not corrupt user progress. No personal JSON/career reset used.

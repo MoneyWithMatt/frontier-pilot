@@ -1,5 +1,14 @@
 # Playable alpha 0.2 — integrated acceptance report
 
+## Build 8 — aircraft link in Cargo
+
+A career can recognise the loaded variant as an eligible Bonanza while the selected fleet aircraft still has only an earlier simulator title linked. Cargo now explains the mismatch and offers **Review aircraft link…** for an eligible company aircraft. Declining leaves the link unchanged. Confirmation records the exact identity with an unverified package version and keeps the station proposals. Saved manifests remain tied to their original aircraft.
+
+[Windows run 134](https://github.com/MoneyWithMatt/frontier-pilot/actions/runs/50759498683) tested source `5baaacceb2c8ab11edf7352f4054342d919ae4a4` at identical clean merge `80a7156dad1ef3663ec7a8c231b3d429973edfbd`. Release had zero warnings or errors. All 1,042 tests passed, zero failed or skipped. Guards, both WPF programs, offshore CLI review and packaging passed. [Windows ZIP](https://github.com/MoneyWithMatt/frontier-pilot/actions/runs/50759498683/artifacts/17419917016) · [Diagnostics](https://github.com/MoneyWithMatt/frontier-pilot/actions/runs/50759498683/artifacts/17419917025) · [Synthetic WPF screenshot](../evidence/playable-alpha/cargo-aircraft-link.png)
+
+- The automated Safari fixture switches synthetic B36TP and A36 titles. Both 10 and 20 kg proposals survive confirmation. Ground tracking and a separate plan precede one synthetic application from 14.536 to 44.536 kg. Stale observations, movement away from base, airborne state and changed selection, type or object cannot reuse a review.
+- The separate WPF fixture uses 10 and 25 kg. It verifies the visible prompt, disabled loading action and preserved assignments, calling the confirmation handler directly. The native Yes/No dialog, actual Black Square station limits, live avatar handling, MSFS retention and a flown delivery await the [manual check](playable-alpha-msfs-checklist.md). A proposed weight is no assurance of station capacity.
+
 ## Flight desk and cargo manifest
 
 The active career opens on **Flight desk**. It shows the pilot, employer, selected aircraft, available funds, personal receipts and a suggested goal. Current commitments come first. A shortcut opens the existing board or handling screen. A player must still accept the offer, load the aircraft and complete a verified flight. The cargo page now displays aircraft type and registration through one-way bindings. The base stop message changes once the required time has elapsed. Flight qualification and pay rules are unchanged.
