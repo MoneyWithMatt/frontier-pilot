@@ -135,6 +135,46 @@ public sealed class CargoJourneyViewModel : INotifyPropertyChanged
     public ObservableCollection<CargoStop> Stops { get; } = [];
     public ObservableCollection<CargoPickupPlan> Pickups { get; } = [];
     public AircraftFleetViewModel? Fleet { get; }
+    private string? bindingGuidance;
+    public CargoBindingReview? BindingReview { get; private set; }
+    public bool CanReviewBinding => BindingReview is not null;
+
+    private void RefreshBinding()
+    {
+        (string? Guidance, CargoBindingReview? Review) state = default;
+        if (CanEditCargo && Fleet is not null && service.Live is {} live)
+        {
+            try
+            {
+                state = service.Manifest is {} m && m.Aircraft != live.Aircraft
+                    ? ($"Load {m.Aircraft.Title} to continue this saved manifest. Cargo stays with its original aircraft.", null)
+                    : Fleet.InspectCargoBinding(live.Aircraft);
+            }
+            catch (Exception ex)
+            {
+                state = ("Cannot check the fleet. " + ex.Message, null);
+            }
+        }
+        if (bindingGuidance == state.Guidance && BindingReview == state.Review) return;
+        (bindingGuidance, BindingReview) = state;
+        foreach (var name in new[] { nameof(NextStep), nameof(CanReviewBinding), nameof(BindingReview) })
+            PropertyChanged?.Invoke(this, new(name));
+        PrimaryCommand.Refresh();
+    }
+
+    public void ConfirmBinding(CargoBindingReview reviewed)
+    {
+        try
+        {
+            RefreshBinding();
+            if (BindingReview != reviewed || Fleet is null)
+                throw new InvalidOperationException("The aircraft changed. Review it again before loading.");
+            Fleet.ConfirmCargoBinding(reviewed);
+            status = "Aircraft confirmed. Your station choices are unchanged. No payload has been written.";
+        }
+        catch (Exception ex) { technicalDetails = ex.ToString(); status = "Could not confirm the aircraft. " + ex.Message; }
+        Update(false);
+    }
     private CargoPickupPlan? changingPickup;
     public string LoadingBayHeading => $"Loading bay · {service.Here?.Name ?? "sync aircraft to locate cargo"}";
     public bool CanChooseAircraft => CanEditCargo && Pickups.Count == 0 && Consignments.All(c=>c.DesiredAboard==c.Aboard);
@@ -177,6 +217,8 @@ public sealed class CargoJourneyViewModel : INotifyPropertyChanged
             if(service.Manifest?.Legs.SingleOrDefault(l=>CargoJourneyKernel.IsActive(l)) is {} leg)return leg.Flight is null?
                 "3. Remain stopped for ten tracking seconds, then Start flight recording before takeoff.":
                 "Flight recording active. Fly to the planned stop; remaining cargo stays aboard.";
+            if (bindingGuidance is not null) return bindingGuidance;
+            if (Pickups.Count > 0) return $"Review your {RequestedKilograms:0.###} kg plan. Walk outside near the aircraft and confirm the plan, then board to apply it.";
             return service.Manifest?.Cargo.Length>0?"Cargo confirmed aboard. Choose your next destination below, or select cargo for a pickup or delivery here.":
                 "Click cargo, then a station. Confirm the plan while walking near this aircraft.";
         }
@@ -214,7 +256,7 @@ public sealed class CargoJourneyViewModel : INotifyPropertyChanged
     public CargoJourneyViewModel(CargoJourneyService service, Func<Task> refreshJobs, Func<EconomyWorld, IEnumerable<PassengerEndpoint>> destinations, Func<string> registration, AircraftFleetViewModel? fleet = null)
     {
         Fleet=fleet; this.service = service; this.refreshJobs = refreshJobs; this.destinations = destinations; this.registration = registration;
-        PrimaryCommand=new(()=>_=HandleCargoAsync(),()=>!busy&&service.Live is not null&&
+        PrimaryCommand=new(()=>_=HandleCargoAsync(),()=>!busy&&service.Live is not null&&bindingGuidance is null&&
             (service.Manifest?.Pending is not null||HasCargoMismatch||CanEditCargo&&PickupCargo is null&&Consignments.Any(c=>c.DesiredAboard!=c.Aboard)));
         LoadAvailableCommand=new(()=>SetQuantities(false),()=>CanEditCargo&&Consignments.Any(c=>c.AvailableHere>0));
         DeliverHereCommand=new(()=>SetQuantities(true),()=>CanEditCargo&&Consignments.Any(c=>c.Status=="DELIVER HERE"&&c.Aboard>0));
@@ -230,6 +272,7 @@ public sealed class CargoJourneyViewModel : INotifyPropertyChanged
         ConfirmCancellationCommand=new(()=>_=ConfirmCancellationAsync(),()=>!busy&&CancellationJob is not null&&service.Manifest?.Pending is null);
         KeepJobCommand=new(()=>{CancellationJob=null;Update(false);},()=>!busy);
         service.Changed += () => { if (ui is not null) ui.Post(_ => Update(false), null); else Update(false); };
+        if (Fleet is not null) Fleet.FleetChanged += RefreshBinding;
     }
     public async Task ObserveAsync(AircraftTelemetry? sample)
     {await service.ObserveAsync(sample);if(!busy&&service.Manifest?.Legs.Any(l=>CargoJourneyKernel.IsActive(l))==true){status=service.Reason;Update(false);}}
@@ -455,6 +498,7 @@ public sealed class CargoJourneyViewModel : INotifyPropertyChanged
     public event PropertyChangedEventHandler? PropertyChanged;
     private void Update(bool reason = true)
     {
+        RefreshBinding();
         if (reason && !busy) status = service.Reason;
         RefreshCards();
         foreach (var name in new[] { nameof(Status), nameof(ManifestText), nameof(AircraftStatus), nameof(Warnings), nameof(SelectedStop),nameof(SelectedStation),nameof(TechnicalDetails),nameof(CanEditCargo),nameof(CanUseCargoActions),nameof(CargoSummary),nameof(PrimaryActionText),nameof(NextStep),nameof(DepartureActionText),nameof(IsChoosingStation),nameof(PickupQuantityText),nameof(PickupHeading),nameof(PickupHelp), nameof(StationAssignments), nameof(SelectedStationDetails), nameof(LoadingBayHeading), nameof(CanChooseAircraft) }) PropertyChanged?.Invoke(this, new(name));

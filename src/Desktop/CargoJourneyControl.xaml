@@ -120,7 +120,11 @@
    <TextBox Text="{Binding TechnicalDetails, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" MaxHeight="140" VerticalScrollBarVisibility="Auto"/>
   </StackPanel></Expander> </StackPanel></ScrollViewer><StackPanel Grid.Row="1">  <Border Background="#203C35" Padding="12" Margin="0,6"><StackPanel>
    <TextBlock Text="{Binding NextStep}" TextWrapping="Wrap" FontWeight="SemiBold"/>
-   <Button x:Name="PrimaryCargoAction" Content="{Binding PrimaryActionText}" Command="{Binding PrimaryCommand}" HorizontalAlignment="Left" Margin="0,8,0,0" Padding="14,9"/>
+   <WrapPanel>
+    <Button x:Name="ReviewCargoAircraft" Content="Review aircraft link…" Click="ReviewCargoAircraft_Click"
+            Visibility="{Binding CanReviewBinding,Converter={StaticResource VisibleWhenTrue}}" Margin="0,8,8,0" Padding="14,9"/>
+    <Button x:Name="PrimaryCargoAction" Content="{Binding PrimaryActionText}" Command="{Binding PrimaryCommand}" HorizontalAlignment="Left" Margin="0,8,0,0" Padding="14,9"/>
+   </WrapPanel>
   </StackPanel></Border>
   <TextBlock Text="{Binding Status}" TextWrapping="Wrap" Margin="0,8" FontWeight="SemiBold"/>
 </StackPanel></Grid>

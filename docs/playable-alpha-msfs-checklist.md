@@ -2,6 +2,8 @@
 
 ### Quick check before flying
 
+With a test career, select a company aircraft with a previous link. Load a different supported livery at its recorded location and confirm its exact type in Career / Settings. Refresh Cargo, assign two consignments, then use **Review aircraft link…**. Decline first and verify the assignments and MSFS weights are unchanged. Reopen, check both identities, then confirm. Stay stopped with tracking active for at least ten seconds. Verify both assignments remain proposed and payload is unchanged. Confirm the plan outside, board, apply once and verify the increase in the assigned station and total aboard. Reopen the manifest and check for duplication. This test requires explicit approval for live writes.
+
 Open the Flight desk and check your pilot, aircraft, employer, funds and outstanding work. In **Aircraft → Fleet**, select an assigned aircraft. Open **Cargo dispatch / manifest** and expand the aircraft list. Check the model and registration. Close and reopen the screen. Check that the same aircraft remains selected. This check needs no payload change.
 
 Review a flight from the desk without accepting it. Verify the destination and payment on the source board. After accepting a suitable assignment, return to the desk and check that it appears first. For an observation mission, stop at base and check for **Base stop confirmed**. Verify that completion produces a single payment and that the desk shows it after reopening.

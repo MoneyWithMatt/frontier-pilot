@@ -8,6 +8,17 @@ public partial class CargoJourneyControl : UserControl
 {
     private Guid? displayedAirframe;
     public CargoJourneyControl() => InitializeComponent();
+    private void ReviewCargoAircraft_Click(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is not CargoJourneyViewModel vm || vm.BindingReview is not {} review) return;
+        var question = review.Reconfirm ? "Confirm the new MSFS aircraft object for this fleet aircraft?" :
+            "Link this MSFS aircraft to the selected fleet aircraft?";
+        var details = $"{question}\n\nMSFS   {review.Aircraft.Title}\nModel   {review.Aircraft.Type}\nFleet   {review.Registration}\nPrevious link   {review.PreviousTitle}" +
+            "\n\nConfirm only if this is the same fleet aircraft. Existing links and history stay in place. Package version is unverified. Cargo loading is a separate step.";
+        if (MessageBox.Show(Window.GetWindow(this), details, "Confirm aircraft link", MessageBoxButton.YesNo,
+            MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes)
+            vm.ConfirmBinding(review);
+    }
     private void LoadCargo_Click(object sender,RoutedEventArgs e)
     {
         if(DataContext is CargoJourneyViewModel vm && ((FrameworkElement)sender).DataContext is CargoConsignmentRow cargo)

@@ -196,6 +196,90 @@ public sealed class EmployerFleetTests : IDisposable
         var p=Join("Missionary");await Task.WhenAll(Enumerable.Range(0,8).Select(_=>Task.Run(()=>new CareerStore(root).EnsureEmployerFleet())));
         Assert.Equal(Employer("Missionary").Fleet.Length,FleetStore.Load().Aircraft.Count);Assert.Equal(p.PlayerId,Career.Load().PlayerId);
     }
+    [Fact] public async Task TwoConsignmentsSurviveExplicitBonanzaLinkAndApplyOnlyAfterGroundObservation()
+    {
+        var v=View(Join("Safari"));
+        v.Selected=v.Aircraft.Single(a=>a.CompanyTypeId=="bonanza");
+        var id=v.Selected!.Id;
+        var first=At(Employer("Safari")) with { AircraftTitle="Synthetic B36TP" };
+        var second=first with { AircraftTitle="Synthetic A36" };
+        var types=new AircraftTypeBinding[]{new(first.AircraftTitle,first.AircraftType,"bonanza"),new(second.AircraftTitle,second.AircraftType,"bonanza")};
+        v.ResolveCompanyType=t=>CompanyAircraft.Resolve(FlightAircraftIdentity.From(t),types);
+        v.ObserveTracking(World(first),null);
+        v.ObserveTracking(World(second),null);
+        var sim=new FrontierAirportBuilder.TestFixtures.SyntheticPassengerAircraft{Sample=second};
+        sim.Weights[5]=14.536m;
+        var store=new MemoryEconomyStateStore();
+        var seed=EmployedCargoPrototype.Create(NamibiaLocationCatalogue.Load(),new(UisCargoKilograms:10,ArandisCargoKilograms:20));
+        await store.InitializeAsync(seed);
+        foreach(var job in seed.Jobs)await store.ApplyAsync(w=>EconomyKernel.AcceptJob(w,job.Id,second.ObservedUtc));
+        var places=seed.Locations.Select(x=>new PassengerEndpoint(x.Id,x.Name,second.Latitude,second.Longitude)).ToArray();
+        var loading=new CargoJourneyService(store,sim,()=>"synthetic",()=>v.Selected!.Id,
+            (_,_)=>places.Single(x=>x.Id==EmployedCargoPrototype.ErosId),()=>sim.Sample.ObservedUtc,sim.WaitForRetentionAsync)
+        {
+            DispatchGuard=(identity,ids)=>{
+                var jobs=ids.Select(key=>new CargoJobDisplay(key,"Safari","Base","Lodge","Supplies","Cargo",10,0,"USD","",
+                    OriginLatitude:second.Latitude,OriginLongitude:second.Longitude){CompanyAircraftTypeId="bonanza"}).ToArray();
+                return CompanyAircraft.CheckDispatch(identity,jobs,types)??v.CheckDispatch(identity,jobs);
+            }
+        };
+        var vm=new CargoJourneyViewModel(loading,()=>Task.CompletedTask,_=>places,()=>v.Selected!.Registration,v);
+        await vm.RefreshAsync();
+        foreach(var cargo in vm.Consignments){vm.SelectCargo(cargo);vm.ChooseStation(vm.Stations.Single(s=>s.Index==6));}
+        Assert.Equal(30,vm.RequestedKilograms);
+        Assert.False(vm.PrimaryCommand.CanExecute(null));
+        Assert.Contains(first.AircraftTitle,vm.NextStep);
+        Assert.Contains(second.AircraftTitle,vm.NextStep);
+        Assert.Single(v.Selected.Bindings);
+        Assert.NotNull(v.CheckDispatch(FlightAircraftIdentity.From(second),[]));
+        vm.ConfirmBinding(Assert.IsType<CargoBindingReview>(vm.BindingReview));
+        Assert.Equal(2,FleetStore.Load().Selected!.Bindings.Count);
+        Assert.Equal(2,vm.Pickups.Count);
+        Assert.False(vm.PrimaryCommand.CanExecute(null));
+        Assert.Empty(v.Selected.DispatchJobIds);
+        Assert.Null(loading.Manifest);
+        Assert.Equal(0,sim.Writes);
+        for(var i=0;i<=11;i++)v.ObserveTracking(World(second with{ObservedUtc=second.ObservedUtc.AddSeconds(i)}),null);
+        Assert.True(vm.PrimaryCommand.CanExecute(null),vm.NextStep);
+        await vm.HandleCargoAsync();
+        Assert.True(loading.Manifest?.Pending is not null,vm.Status);
+        Assert.Equal(0,sim.Writes);
+        await vm.HandleCargoAsync();
+        Assert.Equal(id,loading.Manifest!.AirframeId);
+        Assert.Equal(44.536m,sim.Weights[5]);
+        Assert.Equal(2,loading.Manifest.Cargo.Length);
+        Assert.Equal(1,sim.Writes);
+        await v.ShutdownAsync();
+    }
+
+    [Fact] public async Task CargoLinkCannotFollowAChangedObjectTypePositionOrSelection()
+    {
+        var v=View(Join("Safari"));
+        v.Selected=v.Aircraft.Single(a=>a.CompanyTypeId=="bonanza");
+        var t=At(Employer("Safari"));
+        v.ResolveCompanyType=_=>"bonanza";
+        v.ObserveTracking(World(t),null);
+        var next=t with{AircraftTitle="Synthetic other"};
+        var identity=FlightAircraftIdentity.From(next);
+        v.ObserveTracking(World(next),null);
+        var review=Assert.IsType<CargoBindingReview>(v.InspectCargoBinding(identity).Review);
+        v.ObserveTracking(World(next,99),null);
+        Assert.Throws<InvalidOperationException>(()=>v.ConfirmCargoBinding(review));
+        foreach(var invalid in new[]{next with{Latitude=next.Latitude+3},next with{IsOnGround=false},next with{ObservedUtc=t.ObservedUtc.AddMinutes(-1)}})
+        {
+            v.ObserveTracking(World(invalid),null);
+            Assert.Null(v.InspectCargoBinding(identity).Review);
+        }
+        v.ObserveTracking(World(next),null);
+        v.ResolveCompanyType=_=>"c208";
+        Assert.Throws<InvalidOperationException>(()=>v.ConfirmCargoBinding(review));
+        Assert.Single(v.Selected!.Bindings);
+        v.Selected=v.Aircraft.First(a=>a.CompanyTypeId!="bonanza");
+        Assert.Throws<InvalidOperationException>(()=>v.ConfirmCargoBinding(review));
+        Assert.Empty(v.Selected!.Bindings);
+        await v.ShutdownAsync();
+    }
+
     [Fact] public async Task AllocatedGuidWorksThroughExistingCargoAndPassengerPhysicalPayloadCoordinators()
     {
         var p=Join("Missionary");var company=Employer("Missionary");var v=View(p);v.Selected=v.Aircraft.Single(a=>a.CompanyTypeId=="c208");

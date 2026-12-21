@@ -8,6 +8,54 @@ using FrontierAirportBuilder.TestFixtures;
 
 internal static partial class Program
 {
+    private sealed class IdleCargoConditions : IAircraftConditionSource
+    {
+        public ConditionConnectionInfo ConnectionInfo => new("synthetic","synthetic","synthetic");
+        public async IAsyncEnumerable<ConditionFrame> ReadAsync([System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken token)
+        { await Task.Delay(Timeout.Infinite, token); yield break; }
+    }
+
+    private static async Task CheckCargoLink(string folder, MemoryEconomyStateStore store, PassengerEndpoint[] places)
+    {
+        var root=Path.Combine(Path.GetTempPath(),"FrontierCargoLink",Guid.NewGuid().ToString("N"));
+        var career=new CareerStore(root);
+        career.SaveDraft(CareerStage.Opportunities,"Synthetic Pilot","namibia");
+        var employer=CareerCatalogue.Employers.Single(x=>x.Category=="Safari");
+        var profile=career.AcceptEmployment(employer.Id);
+        var fleet=new AircraftFleetViewModel(new AircraftFleetStore(Path.Combine(root,"fleet","aircraft-fleet.json")),()=>new IdleCargoConditions());
+        fleet.ConfigureEmployment(profile.PlayerId!.Value,employer);
+        fleet.Selected=fleet.Aircraft.Single(a=>a.CompanyTypeId=="bonanza");
+        fleet.ResolveCompanyType=_=>"bonanza";
+        var sim=new SyntheticPassengerAircraft();
+        sim.Sample=sim.Sample with { AircraftTitle="Synthetic A36",AircraftType="BE36",Latitude=places[0].Latitude,
+            Longitude=places[0].Longitude,ObservedUtc=DateTimeOffset.UtcNow };
+        void Observe(AircraftTelemetry t)=>fleet.ObserveTracking(new(t,42,42,null,PlayerControlMode.InAircraft,null,"Synthetic"),null);
+        Observe(sim.Sample with { AircraftTitle="Synthetic B36TP" });
+        Observe(sim.Sample);
+        var service=new CargoJourneyService(store,sim,()=>"synthetic",()=>fleet.Selected!.Id,(_,_)=>places[0],()=>sim.Sample.ObservedUtc);
+        var vm=new CargoJourneyViewModel(service,()=>Task.CompletedTask,_=>places,()=>fleet.Selected!.Registration,fleet);
+        var control=new CargoJourneyControl{DataContext=vm};
+        var host=new Window{Content=control,Width=1100,Height=720,ShowInTaskbar=false};
+        try
+        {
+            host.Show(); Pump();
+            await vm.RefreshAsync();
+            foreach(var c in vm.Consignments){vm.SelectCargo(c);vm.ChooseStation(vm.Stations.Single(s=>s.Index==6));}
+            Pump();
+            var link=(Button)control.FindName("ReviewCargoAircraft");
+            var primary=(Button)control.FindName("PrimaryCargoAction");
+            Check(link.IsVisible && link.IsEnabled && !primary.IsEnabled && vm.Pickups.Count==2 && vm.NextStep.Contains("Synthetic A36"),
+                "Cargo offers explicit aircraft link before loading both proposed consignments");
+            Save(host,Path.Combine(folder,"cargo-aircraft-link.png"));
+            vm.ConfirmBinding(vm.BindingReview!);
+            for(int i=0;i<=11;i++)Observe(sim.Sample with {ObservedUtc=sim.Sample.ObservedUtc.AddSeconds(i)});
+            Pump();
+            Check(!link.IsVisible && primary.IsEnabled && vm.Pickups.Count==2 && sim.Writes==0 && service.Manifest is null,
+                "Aircraft confirmation keeps the cargo draft without applying it");
+        }
+        finally {host.Close();await fleet.ShutdownAsync();}
+    }
+
     private static async Task CheckCargoJourney(string folder)
     {
         var store=new MemoryEconomyStateStore();var physical=new SyntheticPassengerAircraft();var airframe=Guid.NewGuid();
@@ -18,6 +66,7 @@ internal static partial class Program
         var world=EmployedCargoPrototype.Create(catalogue,new(UisCargoKilograms:10,ArandisCargoKilograms:25));
         await store.InitializeAsync(world);
         var jobs=world.Jobs.ToArray();foreach(var job in jobs)await store.ApplyAsync(w=>EconomyKernel.AcceptJob(w,job.Id,physical.Sample.ObservedUtc));
+        await CheckCargoLink(folder,store,places);
         physical.Sample=physical.Sample with{Latitude=places[0].Latitude,Longitude=places[0].Longitude};
         var service=new CargoJourneyService(store,physical,()=>"synthetic",()=>airframe,(_,p)=>places.SingleOrDefault(e=>WorldTracking.DistanceMeters(e.Latitude,e.Longitude,p.Latitude,p.Longitude)<=2778),()=>physical.Sample.ObservedUtc,physical.WaitForRetentionAsync);
         var vm=new CargoJourneyViewModel(service,()=>Task.CompletedTask,_=>places,()=>"SYNTHETIC-CARGO");

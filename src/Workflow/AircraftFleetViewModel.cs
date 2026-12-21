@@ -12,6 +12,9 @@ public sealed record FleetAircraftRow(PhysicalAirframe Aircraft)
     public string Location=>Aircraft.LocationLabel;
     public string Ownership=>Aircraft.OwnershipLabel;
 }
+public sealed record CargoBindingReview(Guid AirframeId, string Registration, FlightAircraftIdentity Aircraft,
+    uint ObjectId, string PreviousTitle, bool Reconfirm);
+
 public sealed class AircraftFleetViewModel : INotifyPropertyChanged
 {
     private readonly AircraftFleetStore? store;
@@ -249,7 +252,57 @@ public sealed class AircraftFleetViewModel : INotifyPropertyChanged
         (fleet with { Aircraft = fleet.Aircraft.Append(a).ToArray(), SelectedId = a.Id }).Validate();
         EndSession("New airframe selected"); fleet = fleet with { Aircraft = fleet.Aircraft.Append(a).ToArray(), SelectedId = a.Id }; dirty = true; Save(); Reconcile();
     }
-    private void Bind()
+    // A cargo readback is a snapshot. Only offer the existing explicit fleet binding
+    // when tracking independently sees that exact aircraft at the assigned location.
+    public (string? Guidance, CargoBindingReview? Review) InspectCargoBinding(FlightAircraftIdentity identity)
+    {
+        lock (gate)
+        {
+            if (blocked || closed || maintenanceBusy) return ("Check Aircraft → Fleet before loading. " + status, null);
+            if (Selected is not {} a) return ("Select the aircraft you intend to fly above.", null);
+            if (world is null) return ("Waiting for Tracking to identify the MSFS aircraft.", null);
+            var t = world.Aircraft;
+            if (identity.Title != t.AircraftTitle || identity.Type != t.AircraftType)
+                return ("The aircraft changed. Check your selection and refresh aircraft & jobs. Refresh clears unsaved station choices.", null);
+            bool matches = a.Bindings.Any(b => b.Matches(t));
+            bool linked = matches && !bindingConfirmationRequired;
+            if (linked && a.Latest is {} saved && saved.Telemetry.AircraftTitle == identity.Title &&
+                saved.Telemetry.AircraftType == identity.Type && saved.Telemetry.IsOnGround &&
+                DateTimeOffset.UtcNow - saved.Telemetry.ObservedUtc <= TimeSpan.FromSeconds(15))
+                return (null, null);
+            if (a.OwnerEntityId is null && !linked) return (BindingInstructions, null);
+            if (a.OwnerEntityId is not null && (!Authorized(a) || !CompanyAircraft.Types.Any(x => x.Id == a.CompanyTypeId && x.Enabled)))
+                return ("Select an available aircraft assigned to you in Aircraft → Fleet.", null);
+            if (!t.IsOnGround || t.GroundSpeedKnots > 5 || Math.Abs((DateTimeOffset.UtcNow - t.ObservedUtc).TotalSeconds) > 5)
+                return ("Stop on the ground with Tracking connected to confirm this aircraft.", null);
+            if (a.LocationReconciliationRequired || !AtRecordedLocation(a,t))
+                return ("Check the recorded location in Aircraft → Fleet. Load the aircraft there before confirming.", null);
+            if (a.OwnerEntityId is not null && ResolveCompanyType?.Invoke(t) != a.CompanyTypeId)
+                return ($"Check the selected {a.AllocatedTypeName} and confirm the exact live type in Career / Settings.", null);
+            if (linked) return ("Stay stopped for ten seconds with Tracking connected so Fleet can record the ground position.", null);
+            var prior = a.Bindings.LastOrDefault()?.Title ?? "No previous link";
+            return (matches ? "MSFS changed the aircraft object. Confirm the aircraft again before loading." :
+                $"MSFS has {identity.Title} loaded. The selected aircraft was previously linked to {prior}. Confirm only if this is the aircraft you intend to use.",
+                new(a.Id, a.Registration, identity, world.AircraftObjectId, prior, matches));
+        }
+    }
+
+    public void ConfirmCargoBinding(CargoBindingReview reviewed)
+    {
+        try
+        {
+            lock (gate)
+            {
+                if (InspectCargoBinding(reviewed.Aircraft).Review != reviewed)
+                    throw new InvalidOperationException("Aircraft details changed. Review the current aircraft before confirming again.");
+                Bind("Type confirmed; package version unverified");
+            }
+        }
+        finally { Notify(); }
+    }
+
+    private void Bind() => Bind(PackageVersion.Trim());
+    private void Bind(string declaredVersion)
     {
         if(Selected is {} company && company.OwnerEntityId is not null && (ResolveCompanyType?.Invoke(world!.Aircraft)!=company.CompanyTypeId || !CompanyAircraft.Types.Any(t=>t.Id==company.CompanyTypeId&&t.Enabled)))
             throw new InvalidOperationException("The exact simulator type must match this enabled company aircraft before binding.");
@@ -259,7 +312,7 @@ public sealed class AircraftFleetViewModel : INotifyPropertyChanged
         bindingConfirmationRequired=false;
         var a = Selected!; var t = world!.Aircraft;
         if (!a.Bindings.Any(b => b.Matches(t)))
-            a = FleetOperations.Event(a with { Bindings = a.Bindings.Append(new(t.AircraftTitle,t.AircraftType,PackageVersion.Trim(),"standard-simvars-v0",null)).ToArray() },
+            a = FleetOperations.Event(a with { Bindings = a.Bindings.Append(new(t.AircraftTitle,t.AircraftType,declaredVersion,"standard-simvars-v0",null)).ToArray() },
                 Guid.NewGuid(),DateTimeOffset.UtcNow,"Explicit binding","User associated this exact loaded title/model/package declaration with the selected physical airframe. Compatibility remains unverified.");
         Update(a,true); Reconcile();
     }
@@ -462,6 +515,7 @@ public sealed class AircraftFleetViewModel : INotifyPropertyChanged
         }
     }
     private sealed record DispatchAssignment(string Id, string? TypeId, bool AlreadyAboard, double? OriginLatitude, double? OriginLongitude);
+    private const string BindingInstructions = "Open Aircraft → Fleet → Identity / livery confirmation. Check the selected aircraft, enter the package version and choose Bind loaded livery to selected airframe.";
     private string? CheckDispatchCore(FlightAircraftIdentity identity, IReadOnlyList<DispatchAssignment> assignments)
     {
         lock(gate)
@@ -480,7 +534,8 @@ public sealed class AircraftFleetViewModel : INotifyPropertyChanged
             if(world is null)return "Waiting for a complete live aircraft observation in Aircraft / Fleet. Loading has not started.";
             if(bindingConfirmationRequired)return "Confirm the loaded livery against the selected airframe in Aircraft / Fleet before loading; the simulator aircraft object changed.";
             if(a?.CompanyTypeId is {} type && a.OwnerEntityId is not null && (!Authorized(a) || world is null || !CompanyAircraft.Types.Any(t=>t.Id==type&&t.Enabled) || ResolveCompanyType?.Invoke(world.Aircraft)!=type))return "Selected company airframe is unauthorised, disabled or does not match the confirmed live type.";
-            if(blocked||a is null||world is null||!a.Bindings.Any(b=>b.Title==identity.Title&&b.Model==identity.Type))return "Select and bind an individual aircraft in Aircraft / Fleet before a new load.";
+            if(a is null)return "Select an individual aircraft in Aircraft → Fleet before loading.";
+            if(!a.Bindings.Any(b=>b.Title==identity.Title&&b.Model==identity.Type))return $"{identity.Title} is not linked to {a.Registration}. " + BindingInstructions;
             if(a.LocationReconciliationRequired)return "Review and acknowledge the aircraft's external relocation before new dispatch. Existing cargo is not moved by this acknowledgement.";
             if(assignments.Any(j=>j.TypeId is {} type && type!=a.CompanyTypeId))return "This physical airframe's company type does not match the assigned job.";
             if(fleet.Aircraft.Any(other=>other.Id!=a.Id && assignments.Any(j=>other.DispatchJobIds.Contains(j.Id))))return "An assignment is already associated with another physical airframe; reassignment requires explicit recovery support.";
