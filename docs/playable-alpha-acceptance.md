@@ -1,5 +1,19 @@
 # Playable alpha 0.2 — integrated acceptance report
 
+## Build 9 — follow a flight and see what changed
+
+The player confirmed cargo loading on build 8. Build 9 keeps that handling workflow and adds a clickable phase banner, an interactive route chart and a flight log with debriefs, milestones and delivery outcomes. All three use existing career records. No save migration is required.
+
+[Windows run 137](https://github.com/MoneyWithMatt/frontier-pilot/actions/runs/51015566067) tested source `d406fdd950c43c77d49c6456687b9c8a778e4a9f` at clean merge `e5fd803e0bd6420519e0892824952f93d2d25adc` with an identical tree. Release built with zero warnings or errors. All 1,047 tests passed, zero failed or skipped. Both WPF smoke programs, verification guards, offshore CLI review and packaging passed. [Windows ZIP](https://github.com/MoneyWithMatt/frontier-pilot/actions/runs/51015566067/artifacts/17529006688) · [Diagnostics](https://github.com/MoneyWithMatt/frontier-pilot/actions/runs/51015566067/artifacts/17529181184) · [Unpublished owner draft](https://github.com/MoneyWithMatt/frontier-pilot/releases/tag/untagged-f0fe4dc6805649a3762a) · [Commands and hashes](handoffs/playable-alpha.md)
+
+| Playtest step | Automated evidence |
+| --- | --- |
+| Choose a flight | [Flight desk](../evidence/playable-alpha/build9-flight-desk.png) and [Mission map](../evidence/playable-alpha/build9-mission-map.png) use current offers. Selecting a marker opens a preview. Equivalent offers are grouped and accepted flights remain separate. |
+| Handle cargo | The [status banner](../evidence/playable-alpha/build9-company-cargo-manifest.png) follows the reservation across screens. Tests distinguish proposals, approved plans, verified loads, tracking interruption and readiness for departure. A verified landing refreshes the delivery cards. |
+| Review the outcome | The [debrief](../evidence/playable-alpha/build9-flight-debrief.png) shows both stops in the delivery history. Tests cover selecting an earlier leg, partial deliveries, deferred wages, airline proceeds, passenger and patrol settlement, Safari tips and reopening saved progress. |
+
+These are actual WPF captures with synthetic flights. Live MSFS validation of build 9 is pending. The offline chart compares routes. Stock shows current levels and can change after delivery. Rent per leg is an estimate based on verified time, while the existing bill uses cumulative aircraft time. Follow the [player guide](playable-alpha-player-guide.md) and [live checklist](playable-alpha-msfs-checklist.md).
+
 ## Build 8 — aircraft link in Cargo
 
 A career can recognise the loaded variant as an eligible Bonanza while the selected fleet aircraft still has only an earlier simulator title linked. Cargo now explains the mismatch and offers **Review aircraft link…** for an eligible company aircraft. Declining leaves the link unchanged. Confirmation records the exact identity with an unverified package version and keeps the station proposals. Saved manifests remain tied to their original aircraft.

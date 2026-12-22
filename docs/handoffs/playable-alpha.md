@@ -1,6 +1,34 @@
 # Playable-alpha completion handoff
 
-## Current playtest — build 8 cargo identity recovery
+## Current playtest — build 9 flight experience
+
+Player confirmed cargo loading on build 8. [Flight experience scope](../specs/flight-experience.md) on PR #11 adds an economy snapshot observer, phase banner, route selection chart, flight log, progress and destination stock. These are projections over existing records. No simulator writes, schema changes or new payment authority. The loader and banner share the same outside authorization expiry rule. A verified landing refreshes delivery cards without reloading a local plan on ordinary samples.
+
+Local SDK 8.0.424, working tree on `846de48`. Ran `./scripts/Invoke-Verification.ps1 -Stage BuildTest -OutputDirectory .ci-output-flight9/local` with 1044 passed, one failed, zero skipped. The banner compared an injected synthetic authorization time with wall time. Shared the loader check and passed the fixture clock explicitly. The first smoke compilation also reported CS0252, fixed by comparing the selected record by value. With project caches, `.tools/dotnet/dotnet.exe build tests/SiteUiSmoke -c Release` and `./scripts/Invoke-Verification.ps1 -Stage BuildTest -OutputDirectory .ci-output-flight9-b/local` then passed with no warnings or errors and 1045/0/0.
+
+[Run 136](https://github.com/MoneyWithMatt/frontier-pilot/actions/runs/51014603015) on source `36c2ef74eb061dec1313baee0784010c00179c6c`, clean merge `ba1b555f464d86261a77d53df593f28bcd80429c`, passed Windows CI. Screenshot review identified repeated distance labels and identical offers, low contrast and stale empty-state instructions. Grouped only equivalent offers, preserving accepted work, and added coverage for operator identity, arrival phases and Safari tips. Local working tree on `36c2ef7` passed `./scripts/Invoke-Verification.ps1 -Stage BuildTest -OutputDirectory .ci-output-flight9-c/local` with 1047 passed, zero failed or skipped, zero build warnings or errors.
+
+[Windows run 137](https://github.com/MoneyWithMatt/frontier-pilot/actions/runs/51015566067) verified source `d406fdd950c43c77d49c6456687b9c8a778e4a9f` through the identical clean merge tree `e5fd803e0bd6420519e0892824952f93d2d25adc`. Release built with zero warnings and errors. The TRX records 1,047 passed, zero failed, zero skipped. Both WPF programs, the failure guards, the offshore CLI review and packaging passed. [Workflow](../../.github/workflows/windows-ci.yml) commands on the hosted runner were
+
+```powershell
+./scripts/Invoke-Verification.ps1 -Stage BuildTest -DotnetPath dotnet
+pwsh -NoProfile -File ./scripts/Test-VerificationGuards.ps1
+./scripts/Invoke-Verification.ps1 -Stage Smoke -DotnetPath dotnet
+dotnet src/App/bin/Release/net8.0/FrontierAirportBuilder.App.dll review-offshore-roundtrip .ci-output/screenshots/synthetic-offshore-roundtrip.jsonl > .ci-output/offshore-cli-review.json
+./scripts/Invoke-Verification.ps1 -Stage Package -DotnetPath dotnet
+```
+
+Verified the [Windows ZIP](https://github.com/MoneyWithMatt/frontier-pilot/actions/runs/51015566067/artifacts/17529006688), [diagnostics](https://github.com/MoneyWithMatt/frontier-pilot/actions/runs/51015566067/artifacts/17529181184), eleven manifest entries and six [unpublished draft assets](https://github.com/MoneyWithMatt/frontier-pilot/releases/tag/untagged-f0fe4dc6805649a3762a) by SHA-256. Product version 0.2.0-alpha.9, file version 0.2.0.8. Reviewed the [four hosted WPF captures](../playable-alpha-acceptance.md). Installed alongside build 8, verified a private backup of 45 existing data files, and checked the updated desktop shortcut against the downloaded executable. No local launch, personal save changes, simulator test, scenery install, publication or merge.
+
+```text
+55e11bb3355fcccf8f4b7d69ab725fc9800654680f42edec39a3189e23cdc8ec  FrontierPilot-0.2.0-alpha.9-win-x64.zip
+b6a6ee2ce824ad82f2736dd48482a04398105874f0a337ebcd3db29b905e265b  diagnostics.zip
+d965c5cd33f0d047f46a0cf5fdfd995a00bec240eea1f13c505d1192b68498f8  application/FrontierPilot.exe
+```
+
+Next use the [live checklist](../playable-alpha-msfs-checklist.md) with player approval. Prioritise a multi-stop flight, the transition from recorded arrival to verified unload, and a restart to compare the debrief with the ledger. Retain this exact candidate for comparison if the branch moves.
+
+## Previous playtest — build 8 cargo identity recovery
 
 On draft PR #11, [implementation](https://github.com/MoneyWithMatt/frontier-pilot/commit/5baaacceb2c8ab11edf7352f4054342d919ae4a4) adds [explicit company aircraft confirmation](../specs/cargo-aircraft-link.md) in the cargo footer. The prior link explained the rejected new load despite a confirmed career type. No personal records were edited. No save migration or authority change.
 
