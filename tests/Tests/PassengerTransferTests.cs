@@ -55,6 +55,7 @@ public sealed class PassengerTransferTests : IDisposable
     {
         await Setup(); var cargo = (await store.LoadAsync())!;
         await Board(); await service.BoardAsync(); await Arrive();
+        Assert.Equal("Disembark",FlightPhase.Current(await store.LoadAsync(),null).Title);
         Assert.Empty((await store.LoadAsync())!.FinancialLedger);
         await service.DisembarkAsync(); await service.DisembarkAsync();
         var paid = (await store.LoadAsync())!; var receipt = Assert.Single(paid.FinancialLedger);

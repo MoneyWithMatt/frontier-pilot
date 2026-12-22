@@ -221,6 +221,7 @@ public sealed class CargoJourneyViewModel : INotifyPropertyChanged
                 "3. Remain stopped for ten tracking seconds, then Start flight recording before takeoff.":
                 "Flight recording active. Fly to the planned stop; remaining cargo stays aboard.";
             if (bindingGuidance is not null) return bindingGuidance;
+            if (service.Live is null) return "Select the intended fleet aircraft, then refresh aircraft & jobs at your current stop.";
             if (HasProposedChanges && Pickups.Count == 0) return "Confirm the unloading plan while outside, then board to apply it.";
             if (Pickups.Count > 0) return $"Review your {RequestedKilograms:0.###} kg plan. Walk outside near the aircraft and confirm the plan, then board to apply it.";
             if (Consignments.Any(c=>c.Status=="DELIVER HERE" && c.Aboard>0)) return "Select the cargo due here for delivery, then confirm the unload outside.";

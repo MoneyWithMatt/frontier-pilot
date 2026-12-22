@@ -150,8 +150,10 @@ public sealed class OffshoreMissionsTests
         var f = new SyntheticOffshoreFlight(); await f.Begin(); await f.Outbound();
         Assert.Equal(OffshoreMissionState.Returning, f.Service.Selected!.State);
         Assert.Equal(10, f.Service.Selected.ObservationSeconds);
+        Assert.Equal("Return to base", FlightPhase.Current(await f.Store.LoadAsync(),null).Title);
         Assert.False(f.Service.CanComplete); await f.Return();
         Assert.Equal(OffshoreMissionState.ReadyToComplete, f.Service.Selected.State);
+        Assert.Equal("Complete patrol", FlightPhase.Current(await f.Store.LoadAsync(),null).Title);
         Assert.Equal(TimeSpan.FromSeconds(139).Ticks, f.Service.Selected.AirborneTicks);
         await f.Service.CompleteAsync(); await f.Service.CompleteAsync();
         var vm = new OffshoreMissionsViewModel(f.Service, () => throw new Exception("No native source in unit test"));

@@ -29,7 +29,7 @@
       <TextBlock Text="{Binding Label}" Foreground="#90DDC4" FontSize="12"/>
       <TextBlock Text="{Binding Place}" FontSize="15" FontWeight="SemiBold" Margin="0,4"/>
       <TextBlock Text="{Binding Title}" FontSize="13"/>
-      <TextBlock Text="{Binding Terms}" Foreground="#C0CDD5" FontSize="12" Margin="0,3,0,0"/>
+      <TextBlock Text="{Binding OfferDetail}" Foreground="#C0CDD5" FontSize="12" Margin="0,3,0,0"/>
      </StackPanel>
     </DataTemplate></ListBox.ItemTemplate>
    </ListBox>
@@ -39,7 +39,7 @@
     <Button x:Name="ReviewRoute" Content="{Binding Action}" Click="Review" Background="#166354" BorderBrush="#61C6A8" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="14,0,0,0"/>
     <StackPanel>
      <TextBlock Text="{Binding Route}" FontSize="17" FontWeight="SemiBold"/>
-     <WrapPanel Margin="0,4"><TextBlock Text="{Binding Bearing}" Foreground="#FFD292" Margin="0,0,16,0"/><TextBlock Text="{Binding Terms}"/></WrapPanel>
+     <WrapPanel Margin="0,4"><TextBlock Text="{Binding Bearing}" Foreground="#FFD292" Margin="0,0,16,0"/><TextBlock Text="{Binding OfferDetail}"/></WrapPanel>
      <TextBlock Text="{Binding AirportInfo}" ToolTip="{Binding AirportInfo}" Foreground="#B2C4CF" MaxHeight="36" TextTrimming="CharacterEllipsis" FontSize="12"/>
     </StackPanel>
    </DockPanel>

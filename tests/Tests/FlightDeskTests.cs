@@ -28,6 +28,15 @@ public class FlightDeskTests
         Assert.InRange(crossing.Vector!.Value.DistanceMeters,44000,45000);
         Assert.InRange(crossing.Vector.Value.InitialBearingDegrees,89,91);
     }
+    [Fact] public void MapGroupsEquivalentOffersButKeepsEveryOperatorAndAcceptedFlight()
+    {
+        var f=new DeskFlight("1",DeskDestination.Jobs,"Cargo","Tools","A → B","$50","Review",false);
+        var map=FlightDesk.ChartChoices([f,f with{Id="2"},f with{Id="3",Operator="Other"},
+            f with{Id="4",Active=true},f with{Id="5",Active=true}]);
+        Assert.Equal(4,map.Length);
+        Assert.Equal(2,map[0].Similar);
+        Assert.Equal(new[]{"1","3","4","5"},map.Select(x=>x.Id));
+    }
     private static EconomyWorld World()=>EmployedCargoPrototype.Create(NamibiaLocationCatalogue.Load());
     private static AircraftMarketListing Listing(AircraftOfferKind kind) =>
         new(kind.ToString(),Guid.NewGuid(),"c152","Cessna 152",kind,4200,75,0,1,10,null,true,"Test fixture");

@@ -1,10 +1,17 @@
 # Playable alpha — manual MSFS candidate acceptance
 
+### Build 9 playtest
+
+1. From **On duty**, select a mission map departure. Filter by cargo, cycle a numbered marker and check the destination against the source board. Confirm that reviewing a flight keeps it unreserved.
+2. Reserve the flight. Check that the top strip follows you to Aircraft and back to Cargo. Verify plan, outside confirmation, cockpit apply, loaded, prepared and recording states in order. Check for paused tracking on a safe ground disconnect.
+3. Fly a verified leg. Stay stopped at the destination. Check that the correct cargo cards become deliverable without refreshing. Inspect the debrief before unloading, then compare it with the final receipt after unloading. Check that a second stop retains unrelated cargo.
+4. Review destination stock and the progress goal. Reopen the career and compare the journal, inventory, funds and any rental debt. Separately try a passenger transfer and an observation return. Confirm the banner prompts disembarkation or sign-off before final payment.
+
 ### Quick check before flying
 
 With a test career, select a company aircraft with a previous link. Load a different supported livery at its recorded location and confirm its exact type in Career / Settings. Refresh Cargo, assign two consignments, then use **Review aircraft link…**. Decline first and verify the assignments and MSFS weights are unchanged. Reopen, check both identities, then confirm. Stay stopped with tracking active for at least ten seconds. Verify both assignments remain proposed and payload is unchanged. Confirm the plan outside, board, apply once and verify the increase in the assigned station and total aboard. Reopen the manifest and check for duplication. This test requires explicit approval for live writes.
 
-Open the Flight desk and check your pilot, aircraft, employer, funds and outstanding work. In **Aircraft → Fleet**, select an assigned aircraft. Open **Cargo dispatch / manifest** and expand the aircraft list. Check the model and registration. Close and reopen the screen. Check that the same aircraft remains selected. This check needs no payload change.
+Open the Flight desk and check your pilot, aircraft, employer, funds and outstanding work. In **Aircraft → Fleet**, select an assigned aircraft. Open **Cargo** and expand the aircraft list. Check the model and registration. Close and reopen the screen. Check that the same aircraft remains selected. This check needs no payload change.
 
 Review a flight from the desk without accepting it. Verify the destination and payment on the source board. After accepting a suitable assignment, return to the desk and check that it appears first. For an observation mission, stop at base and check for **Base stop confirmed**. Verify that completion produces a single payment and that the desk shows it after reopening.
 

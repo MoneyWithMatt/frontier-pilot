@@ -1,5 +1,19 @@
 # Frontier Pilot alpha 0.2 — player guide
 
+## Follow a flight
+
+Click the status strip at the top of any career screen to open the next step. The sidebar groups flying, your fleet, your enterprise and your pilot records. After starting a career, you can find dependency setup in **Career / Settings**.
+
+**Mission map** shows the flights available from your chosen departure. Change the flight filter or select **Accepted** to find commitments. Each point sits at its true initial bearing and scaled distance from the departure. Click a numbered point again to cycle through the flights there. Use the list to find overlapping or unmapped destinations. Zoom in on a selection and use **Fit** to see the whole departure area. For patrols the distance is one way to the observation area. The chart is for comparing routes. Check terrain, fuel, runways and weather separately.
+
+1. Select a flight, review its terms on the original board and accept it there.
+2. For freight, follow **Load cargo → Confirm plan → Load planned**. Green assignments are proposals. Confirm outside and apply from the cockpit.
+3. **Cargo loaded** means the weight was verified. Choose your destination and prepare departure. Stay stopped with tracking connected for ten continuous seconds and start recording. Wait for **Ready to fly** before takeoff.
+4. Land and stop at your next destination. Wait for **Unload cargo**. Check the delivery cards, select what is due, confirm outside and apply in the cockpit. Keep through-cargo aboard. If you restarted or changed aircraft, refresh the manifest first.
+5. Click **Flight debrief** to see the latest arrival, or open **Flight log** for earlier legs. A verified stop can show zero income while unloading or final payment is outstanding. Check the same entry after delivery. Passenger transfers settle after disembarkation and patrols after sign-off.
+
+The log shows personal earnings, expenses, tips and any carrier share separately. Estimated rent uses the leg's verified time. Your actual rental bill uses cumulative recorded aircraft time and the deposit, so it can differ. Milestones recognise real flights without awarding extra cash. Under **Where your cargo went**, compare cumulative deliveries with current stock, construction progress and operating status. Customers can use stock after you fly away.
+
 ## Start on the Flight desk
 
 The desk opens with your career. Click the aircraft under your employer's name to open **Fleet**. Check the registration before loading anything. A base is your assignment, not proof of the aircraft's present location.
@@ -8,7 +22,7 @@ The desk opens with your career. Click the aircraft under your employer's name t
 
 After landing, finish the delivery, disembarkation or observation sign-off. Return to **Flight desk** to check recent payments and available funds. The suggested goal changes as you rent, buy or build. You can pursue a different goal at any time. For the full list of work, open the corresponding board.
 
-If there are no cargo offers, check **Career / Settings → Destination diagnostics / MSFS review**. A technical conflict at a base can block new cargo. An Offshore pilot can check **Offshore missions** for an available observation patrol while that issue is investigated. Keep the existing career and airport cache.
+If there are no cargo offers, check **Career / Settings → Destination diagnostics / MSFS review**. A technical conflict at a base can block new cargo. An Offshore pilot can check **Offshore** for an available observation patrol while that issue is investigated. Keep the existing career and airport cache.
 
 ## Earn and acquire an aircraft
 
@@ -21,7 +35,7 @@ If there are no cargo offers, check **Career / Settings → Destination diagnost
 
 **Freelance** unlocks automatically with independent aircraft access. It contains **Cargo**, **Passengers** and **Observation / survey**. Choose freely across original careers. Runway reports are information for your own operational decision; actual identity, station, payload and flight-proof requirements still apply.
 
-Cargo jobs show source, payment and estimates. Accept, then use **Cargo dispatch / manifest**. Check the selected fleet registration and the aircraft loaded in MSFS. Career / Settings confirms the type. Fleet links an exact simulator aircraft to the individual aircraft you operate.
+Cargo jobs show source, payment and estimates. Accept, then use **Cargo**. Check the selected fleet registration and the aircraft loaded in MSFS. Career / Settings confirms the type. Fleet links an exact simulator aircraft to the individual aircraft you operate.
 
 If you change variant or livery, stop at the recorded location and choose **Review aircraft link…** in Cargo. Check the model and fleet registration before choosing **Yes**. If this is a different aircraft, decline and load the intended one. Your proposed station choices stay in place through confirmation. Refreshing or closing the app clears unsaved proposals. A saved manifest stays with its original aircraft.
 
@@ -37,7 +51,7 @@ Rental charges accrue from the selected physical fleet observer's validated airb
 
 Survey and save a worldwide site in **My Sites**, using the existing qualified avatar capture. Plan the runway dimensions/surface, parking and buildings. A saved plan is not constructed infrastructure or installed scenery.
 
-Open **Businesses / Airports → Airport development**. Select the saved plan, quote it and fund the works. A basic 200 × 20 metre dirt plan starts at $2,700 plus 20 kg of materials; paved and larger plans cost more. These are configurable game values.
+Open **Companies & fields → Airport development**. Select the saved plan, quote it and fund the works. A basic 200 × 20 metre dirt plan starts at $2,700 plus 20 kg of materials; paved and larger plans cost more. These are configurable game values.
 
 Order materials in partial quantities. Ground transport costs $5/kg materials plus $2/kg freight, arrives after two real minutes, and needs no runway. Refresh after its ETA. Alternatively, buy materials at an available supply origin and post an air delivery with a funded pilot fee. Accept it in Freelance and use the normal physical cargo workflow. An unfinished site's coordinates can be a delivery location; they are never simulator spawning permission. Use ground delivery where landing is impractical.
 
@@ -45,7 +59,7 @@ When all stock has arrived, **Complete economic construction** consumes it. Retu
 
 ## Establish and fly for companies
 
-In **Businesses / Airports → Companies and airlines**, enter a name, choose **Airline** or **ResourceOperator**, a base and initial capital. Founding costs $350. You can use an existing airport; owning an airport is optional. **Worldwide airports** lets you declare another existing airport's identifier/name/published coordinates. Declared coordinates remain unverified and create no paying demand.
+In **Companies & fields → Companies and airlines**, enter a name, choose **Airline** or **ResourceOperator**, a base and initial capital. Founding costs $350. You can use an existing airport; owning an airport is optional. **Worldwide airports** lets you declare another existing airport's identifier/name/published coordinates. Declared coordinates remain unverified and create no paying demand.
 
 Each company has a separate ledger treasury. Deposit or withdraw money with the transfer controls; committed funds cannot be withdrawn. Select the company's funding account in Aircraft Market to buy company aircraft. Select/bind them in Fleet for flying. Company overview shows fleet, balance and committed funds; Operations shows resource stock/requirements.
 

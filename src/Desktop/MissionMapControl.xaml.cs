@@ -15,7 +15,7 @@ public partial class MissionMapControl : UserControl
     private bool updating;
     private double zoom=1;
     private static readonly Brush Mint = BrushOf("#77EAC2"), Gold = BrushOf("#FFCB82"),
-        GridLine = BrushOf("#305058"), Dim = BrushOf("#7C9FAD"), Line = BrushOf("#5A858F");
+        GridLine = BrushOf("#305058"), Ink = BrushOf("#12252A"), Line = BrushOf("#5A858F");
     private static Brush BrushOf(string color)
     {
         var brush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(color));
@@ -139,8 +139,8 @@ public partial class MissionMapControl : UserControl
         {
             var end=centre+Offset(g.First());
             var button=new Button{Width=23,Height=23,Padding=new Thickness(0),Margin=new Thickness(0),FontSize=12,
-                Content=g.Count()>1?g.Count().ToString():"●",Background=g.Contains(selected)?Gold:Mint,
-                Foreground=BrushOf("#12252A"),BorderBrush=Brushes.White,ToolTip=g.First().Place+"  ·  "+g.Count()+" flight(s)"};
+                Content=new TextBlock{Text=g.Count()>1?g.Count().ToString():"●",Foreground=Ink,FontWeight=FontWeights.Bold},
+                Background=g.Contains(selected)?Gold:Mint,BorderBrush=Brushes.White,ToolTip=g.First().Place+"  ·  "+g.Count()+" choices"};
             button.Click+=(_,_)=>{
                 var options=g.ToList();
                 var next=options[(options.FindIndex(f=>f==selected)+1)%options.Count];

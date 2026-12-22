@@ -11,6 +11,10 @@ public sealed record DeskFlight(string Id, DeskDestination Destination, string K
     public ChartPoint? From { get; init; }
     public ChartPoint? To { get; init; }
     public string AirportInfo { get; init; } = "";
+    public string? MapTerms { get; init; }
+    public string Operator { get; init; } = "";
+    public int Similar { get; init; } = 1;
+    public string OfferDetail => (MapTerms??Terms) + (Similar>1 ? $"   ·   {Similar} available" : "");
     public string Place => To?.Name ?? Route;
     public string Label => (Active ? "Accepted  ·  " : "") + Category + "  /  " + Distance;
     public GeodesicInverse? Vector
@@ -69,8 +73,13 @@ public sealed class FlightDesk(IEconomyStateStore store, CareerProfile? profile,
             aircraft is null?"Choose an aircraft":$"{aircraft.Type}  ·  {aircraft.Registration}",Format(funds),
             NextGoal(world,market,funds),flights,Recent(world),
             flights.Length>0?"":"No current offers. Connect Tracking with a flight loaded, then check destination availability in Career / Settings.")
-            { Routes=routes, Journal=FlightLog.Read(world) };
+            { Routes=ChartChoices(routes), Journal=FlightLog.Read(world) };
     }
+
+    public static DeskFlight[] ChartChoices(IEnumerable<DeskFlight> routes) =>
+        routes.GroupBy(f=>(f.From,f.To,f.Route,f.Title,f.Destination,f.Terms,f.Operator,f.AirportInfo,
+                Commitment:f.Active ? f.Id : null))
+            .Select(g=>g.First() with { Similar=g.Count() }).ToArray();
 
     private static IEnumerable<DeskFlight> Collect(BuilderViewModel m)
     {
@@ -85,7 +94,7 @@ public sealed class FlightDesk(IEconomyStateStore store, CareerProfile? profile,
                 contract?"SURVEY  /  CONTRACT":"OBSERVATION",flight.Area.Name,flight.Base.Name+"  →  patrol  →  base",
                 $"{flight.Area.ObservationSeconds/60d:0.#} min on station  ·  {flight.WageDisplay}",
                 flight.Active?"Resume patrol":"View patrol",flight.Active)
-                { From=new(flight.Base.Name,flight.Base.Latitude,flight.Base.Longitude), To=new(flight.Area.Name,flight.Area.Latitude,flight.Area.Longitude) });
+                { Operator=flight.EmployerId, From=new(flight.Base.Name,flight.Base.Latitude,flight.Base.Longitude), To=new(flight.Area.Name,flight.Area.Latitude,flight.Area.Longitude) });
         }
         foreach(var p in m.Passengers.Transfers.Concat(m.FreelancePassengers.Transfers))
         {
@@ -95,7 +104,7 @@ public sealed class FlightDesk(IEconomyStateStore store, CareerProfile? profile,
             options.Add(new(p.Id,contract?DeskDestination.ContractPassenger:DeskDestination.Passenger,
                 contract?"PASSENGERS  /  CONTRACT":"PASSENGERS",p.Purpose??"Passenger transfer",p.Route,
                 $"{p.PassengerCount} passengers  ·  {p.Pay}",active?"Open transfer":"View transfer",active)
-                { From=new(p.Origin.Name,p.Origin.Latitude,p.Origin.Longitude), To=new(p.Destination.Name,p.Destination.Latitude,p.Destination.Longitude) });
+                { Operator=p.EmployerId, From=new(p.Origin.Name,p.Origin.Latitude,p.Origin.Longitude), To=new(p.Destination.Name,p.Destination.Latitude,p.Destination.Longitude) });
         }
         var contracts=m.Progression.Offers.Select(c=>c.JobId).ToHashSet();
         var offers=m.Jobs.Offers.Where(c=>!contracts.Contains(c.JobId)).Concat(freelance?m.Progression.Offers:[]);
@@ -110,7 +119,8 @@ public sealed class FlightDesk(IEconomyStateStore store, CareerProfile? profile,
                 contract?"CARGO  /  CONTRACT":"CARGO",c.CargoCategory,c.Route,
                 $"{c.CargoMassKilograms:0.##} kg  ·  {distance}{c.Payment}",active?"Open manifest":"View cargo",active)
                 {
-                    AirportInfo=c.KnownDestinationInformation,
+                    Operator=c.Employer, MapTerms=$"{c.CargoMassKilograms:0.##} kg  ·  {c.Payment}",
+                    AirportInfo=c.KnownDestinationInformation.Replace("ManualSimulatorInspection","Manually checked in MSFS"),
                     From=c.OriginLatitude is {} lat && c.OriginLongitude is {} lon ? new(c.Origin,lat,lon) : null,
                     To=c.DestinationLatitude is {} lat2 && c.DestinationLongitude is {} lon2 ? new(c.Destination,lat2,lon2) : null
                 });
