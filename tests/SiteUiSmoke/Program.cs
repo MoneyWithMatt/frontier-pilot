@@ -137,6 +137,21 @@ internal static partial class Program
                 var home=(FlightDeskControl)employedWindow.FindName("Home");
                 Check(home.IsVisible && home.DataContext is FlightBriefing {Flights.Count:>0},"Career starts on Flight desk with actual jobs");
                 Save(employedWindow,Path.Combine(folder,"flight-desk.png"));
+                var banner=(Button)employedWindow.FindName("PhaseBanner");
+                Check(banner.IsVisible && ((TextBlock)employedWindow.FindName("PhaseTitle")).Text=="On duty","Career opens with a flight phase and action");
+                banner.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));await Task.Delay(200);Pump();
+                var atlas=(MissionMapControl)employedWindow.FindName("Atlas");
+                var pins=Descendants<Button>((Canvas)atlas.FindName("Chart")).ToArray();
+                Check(atlas.IsVisible && pins.Length>0,"Banner opens mapped routes from actual offers");
+                pins.Last().RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump();
+                var options=(ListBox)atlas.FindName("Options");
+                var picked=(DeskFlight)options.SelectedItem;
+                Check(picked.Mapped && picked.Vector!=null,"Chart selects a flight with a projected destination");
+                Save(employedWindow,Path.Combine(folder,"mission-map.png"));
+                ((Button)atlas.FindName("ReviewRoute")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump();
+                Check(employedModel.Jobs.ReservedJobs.Count==0 && !atlas.IsVisible,"Reviewing a map route never reserves a job");
+                ((TabControl)employedWindow.FindName("MainTabs")).SelectedItem=employedWindow.FindName("DeskTab");
+                await Task.Delay(150);Pump();
                 var review=Descendants<Button>(home).First(b=>b.DataContext is DeskFlight {Destination:DeskDestination.Jobs});
                 review.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump();
                 Check(((TabItem)employedWindow.FindName("JobsTab")).IsSelected && employedModel.Jobs.SelectedOffer?.JobId==((DeskFlight)review.DataContext).Id &&
@@ -156,6 +171,8 @@ internal static partial class Program
                 var mainTabs=(TabControl)employedWindow.FindName("MainTabs");
                 mainTabs.SelectedItem=employedWindow.FindName("DeskTab");await Task.Delay(150);Pump();
                 Check(home.DataContext is FlightBriefing b && b.Flights.First().Active,"Reserved shipment is now first on the flight desk");
+                await Task.Delay(400);Pump();
+                Check(((TextBlock)employedWindow.FindName("PhaseTitle")).Text=="Load cargo","Banner follows reservation across tabs");
                 Descendants<Button>(home).First(b=>b.DataContext is DeskFlight {Destination:DeskDestination.Cargo}).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump();
                 Check(((TabItem)employedWindow.FindName("CargoTab")).IsSelected,"Active shipment leads to the manifest");
                 var cargoPanel=Descendants<CargoJourneyControl>(employedWindow).Single();

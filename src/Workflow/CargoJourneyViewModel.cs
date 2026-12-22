@@ -136,6 +136,9 @@ public sealed class CargoJourneyViewModel : INotifyPropertyChanged
     public ObservableCollection<CargoPickupPlan> Pickups { get; } = [];
     public AircraftFleetViewModel? Fleet { get; }
     private string? bindingGuidance;
+    public string? HandlingBlocker => bindingGuidance;
+    public bool HandlingBusy => busy;
+    public bool HasProposedChanges => CanEditCargo && Consignments.Any(c => c.DesiredAboard != c.Aboard);
     public CargoBindingReview? BindingReview { get; private set; }
     public bool CanReviewBinding => BindingReview is not null;
 
@@ -218,7 +221,9 @@ public sealed class CargoJourneyViewModel : INotifyPropertyChanged
                 "3. Remain stopped for ten tracking seconds, then Start flight recording before takeoff.":
                 "Flight recording active. Fly to the planned stop; remaining cargo stays aboard.";
             if (bindingGuidance is not null) return bindingGuidance;
+            if (HasProposedChanges && Pickups.Count == 0) return "Confirm the unloading plan while outside, then board to apply it.";
             if (Pickups.Count > 0) return $"Review your {RequestedKilograms:0.###} kg plan. Walk outside near the aircraft and confirm the plan, then board to apply it.";
+            if (Consignments.Any(c=>c.Status=="DELIVER HERE" && c.Aboard>0)) return "Select the cargo due here for delivery, then confirm the unload outside.";
             return service.Manifest?.Cargo.Length>0?"Cargo confirmed aboard. Choose your next destination below, or select cargo for a pickup or delivery here.":
                 "Click cargo, then a station. Confirm the plan while walking near this aircraft.";
         }
@@ -275,7 +280,26 @@ public sealed class CargoJourneyViewModel : INotifyPropertyChanged
         if (Fleet is not null) Fleet.FleetChanged += RefreshBinding;
     }
     public async Task ObserveAsync(AircraftTelemetry? sample)
-    {await service.ObserveAsync(sample);if(!busy&&service.Manifest?.Legs.Any(l=>CargoJourneyKernel.IsActive(l))==true){status=service.Reason;Update(false);}}
+    {
+        var active = service.Manifest?.Legs.LastOrDefault(CargoJourneyKernel.IsActive);
+        await service.ObserveAsync(sample);
+        if (busy) return;
+        // Once proof settles a leg the origin cards no longer describe the aircraft.
+        // Rebuild exactly on arrival, never on ordinary samples during loading edits.
+        var arrived = active != null && service.Manifest?.Legs.Any(l=>l.Id==active.Id && l.SettledUtc!=null)==true;
+        if (arrived || service.Manifest?.Legs.Any(CargoJourneyKernel.IsActive)==true)
+        {
+            void Present()
+            {
+                if (busy) return;
+                if (arrived && !HasProposedChanges && PickupCargo==null) ReloadRows();
+                status=service.Reason;
+                Update(false);
+            }
+            if (ui != null && ui != SynchronizationContext.Current) ui.Post(_=>Present(),null);
+            else Present();
+        }
+    }
     public Task RefreshAsync()=>Run(async()=>{await refreshJobs();await service.RefreshAsync();},true);
     public void BeginPickup(CargoConsignmentRow cargo)
     {

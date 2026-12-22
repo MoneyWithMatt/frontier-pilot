@@ -39,7 +39,10 @@
    </Grid>
    <Grid Margin="0,18,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="280"/></Grid.ColumnDefinitions>
     <StackPanel>
-     <TextBlock Text="{Binding Heading}" FontSize="21" FontWeight="SemiBold" Margin="0,0,0,12"/>
+     <DockPanel Margin="0,0,0,12">
+      <Button DockPanel.Dock="Right" Content="Mission map   ›" Click="OpenMap" Padding="10,6" Margin="6,0,0,0"/>
+      <TextBlock Text="{Binding Heading}" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center"/>
+     </DockPanel>
      <TextBlock Text="{Binding Empty}" Margin="0,0,0,10"/>
      <ItemsControl x:Name="Flights" ItemsSource="{Binding Flights}">
       <ItemsControl.ItemTemplate><DataTemplate>
@@ -72,6 +75,9 @@
       <Button Content="{Binding Goal.Action}" Click="OpenGoal" Margin="0,14,0,0" BorderBrush="#72D8B7" Background="#146356"/>
      </StackPanel></Border>
      <Border Style="{StaticResource Card}"><StackPanel>
+      <TextBlock Text="PILOT LOGBOOK" Style="{StaticResource Overline}"/>
+      <TextBlock Text="{Binding Journal.Summary}" Margin="0,6,0,4" FontSize="13"/>
+      <Button Content="Flight log &amp; deliveries   ›" Click="OpenLog" Margin="0,6,0,14"/>
       <TextBlock Text="RECENT ACTIVITY" Style="{StaticResource Overline}" Margin="0,0,0,8"/>
       <TextBlock Text="{Binding NoReceipts}" Style="{StaticResource Secondary}"/>
       <ItemsControl ItemsSource="{Binding Receipts}"><ItemsControl.ItemTemplate><DataTemplate>

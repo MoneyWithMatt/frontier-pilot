@@ -22,4 +22,28 @@
 <Style TargetType="Separator"><Setter Property="Background" Value="{StaticResource LineBrush}"/></Style>
 <Style x:Key="Card" TargetType="Border"><Setter Property="Background" Value="{StaticResource PanelBrush}"/><Setter Property="BorderBrush" Value="{StaticResource LineBrush}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="10"/><Setter Property="Padding" Value="16"/><Setter Property="Margin" Value="0,0,0,12"/></Style>
 <Style x:Key="Title" TargetType="TextBlock"><Setter Property="FontSize" Value="19"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Margin" Value="0,0,0,10"/></Style>
+<Style x:Key="FlightNavigationItem" TargetType="TabItem">
+ <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TabItem">
+  <StackPanel>
+   <TextBlock x:Name="Section" Text="{Binding Tag,RelativeSource={RelativeSource TemplatedParent}}" Foreground="#84C7B6" FontWeight="Bold" FontSize="10" Margin="10,12,0,4"/>
+   <Border x:Name="Row" Padding="10,7" CornerRadius="5" Background="Transparent">
+    <TextBlock x:Name="Caption" Text="{Binding Header,RelativeSource={RelativeSource TemplatedParent}}" FontSize="13" Foreground="#CFDDE5"/>
+   </Border>
+  </StackPanel>
+  <ControlTemplate.Triggers>
+   <Trigger Property="Tag" Value="{x:Null}"><Setter TargetName="Section" Property="Visibility" Value="Collapsed"/></Trigger>
+   <Trigger Property="Header" Value="Cargo dispatch / manifest"><Setter TargetName="Caption" Property="Text" Value="Cargo"/></Trigger>
+   <Trigger Property="Header" Value="Passenger transfers"><Setter TargetName="Caption" Property="Text" Value="Passengers"/></Trigger>
+   <Trigger Property="Header" Value="Offshore missions"><Setter TargetName="Caption" Property="Text" Value="Offshore"/></Trigger>
+   <Trigger Property="Header" Value="Businesses / Airports"><Setter TargetName="Caption" Property="Text" Value="Companies &amp; fields"/></Trigger>
+   <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Row" Property="Background" Value="#243D48"/></Trigger>
+   <Trigger Property="IsSelected" Value="True">
+    <Setter TargetName="Row" Property="Background" Value="#21524E"/>
+    <Setter TargetName="Caption" Property="Foreground" Value="#BBFFE6"/>
+    <Setter TargetName="Caption" Property="FontWeight" Value="SemiBold"/>
+   </Trigger>
+   <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Caption" Property="Opacity" Value=".55"/></Trigger>
+  </ControlTemplate.Triggers>
+ </ControlTemplate></Setter.Value></Setter>
+</Style>
 </Application.Resources></Application>

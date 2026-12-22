@@ -158,6 +158,9 @@ public sealed class OffshoreMissionsTests
         Assert.StartsWith("Mission completed.", vm.Status);
         var world = (await f.Store.LoadAsync())!; var wage = Assert.Single(world.FinancialLedger.Where(t => t.Kind == FinancialTransactionKind.OffshoreMissionWage));
         Assert.Equal(800m, wage.Wage!.HourlyRate); Assert.Equal(30.89m, wage.Amount);
+        var report=Assert.Single(FlightLog.Read(world).Reports);
+        Assert.Equal("Observation",report.Kind);
+        Assert.Equal(wage.Amount,report.Net);
         Assert.Equal(wage.Amount, world.Players.Single().CachedBalance);
         Assert.Empty(world.PassengerTransports); Assert.DoesNotContain(world.Shipments, s => s.LoadedQuantity > 0);
         var revision = world.Revision; await f.Service.CompleteAsync(); Assert.Equal(revision, (await f.Store.LoadAsync())!.Revision);

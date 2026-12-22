@@ -11,6 +11,8 @@ public partial class FlightDeskControl : UserControl
     public event Action? FleetRequested;
     public void ShowNotice(string text)=>Notice.Text=text;
     private void OpenFleet(object sender,RoutedEventArgs args)=>FleetRequested?.Invoke();
+    private void OpenMap(object sender,RoutedEventArgs args)=>Navigate?.Invoke(DeskDestination.Map,null);
+    private void OpenLog(object sender,RoutedEventArgs args)=>Navigate?.Invoke(DeskDestination.Log,null);
     private void OpenFlight(object sender,RoutedEventArgs args)
     {
         if(sender is Button { DataContext: DeskFlight flight })Navigate?.Invoke(flight.Destination,flight.Id);

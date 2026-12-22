@@ -161,7 +161,9 @@ Check(vm.IsChoosingStation,"Load opens the station chooser");
             for(var i=0;i<=10;i++)await Observe(destination,true);
             Check(service.Manifest!.Legs.Last().SettledUtc is not null,"Cargo leg qualifies through production tracker: "+service.Reason);
         }
-        await FlyTo(places[0],places[1]);await Click("Refresh aircraft & jobs");
+        await FlyTo(places[0],places[1]);
+        Check(vm.Consignments.Any(c=>c.Status=="DELIVER HERE"),"Verified landing refreshes the unloading cards without a manual read");
+        await Click("Refresh aircraft & jobs");
         var a=vm.Consignments.Single(x=>x.Status=="DELIVER HERE");
         var details=Descendants<Expander>(control).Single(e=>e.Header?.ToString()=="Station distribution / details");details.IsExpanded=true;Pump();
         var overrides=(DataGrid)control.FindName("CargoQuantityOverrides");overrides.ScrollIntoView(a,overrides.Columns[2]);overrides.UpdateLayout();overrides.CurrentCell=new(a,overrides.Columns[2]);overrides.Focus();Check(overrides.BeginEdit(),"Partial-delivery override is still editable");Pump();
@@ -176,6 +178,18 @@ Check(vm.IsChoosingStation,"Load opens the station chooser");
         await Click("Confirm loading / unloading plan");await Click("Apply cargo in cockpit");
         Check(physical.Weights[5]==33&&service.Manifest!.Cargo.Length==0,"Second UI delivery restores unrelated station baseline");
         Check((await store.LoadAsync())!.Jobs.Count(j=>j.State==EconomyJobState.Completed)==2,"Both UI consignments complete independently");
-        Save(host,Path.Combine(folder,"cargo-dispatch-delivered.png"));host.Close();
+        Save(host,Path.Combine(folder,"cargo-dispatch-delivered.png"));
+        var final=(await store.LoadAsync())!;
+        var book=new FlightLogControl();
+        var journal=FlightLog.Read(final);
+        book.Present(new FlightBriefing("Test pilot","Test company","","","",FlightDesk.NextGoal(final,new(),final.Players.Single().CachedBalance),[],[],""){Journal=journal},true);
+        host.Content=book;Pump();
+        var history=(ListBox)book.FindName("History");
+        Check(history.Items.Count==2 && journal.Deliveries.Count==2 && Equals(history.SelectedItem,journal.Latest),
+            "Debrief shows the latest leg and both destinations after a multi-stop flight");
+        Save(host,Path.Combine(folder,"flight-debrief.png"));
+        history.SelectedIndex=1;Pump();
+        Check(((FrameworkElement)book.FindName("Report")).DataContext==history.SelectedItem,"Selecting an earlier leg updates its debrief");
+        host.Close();
     }
 }

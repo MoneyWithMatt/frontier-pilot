@@ -5,6 +5,29 @@ namespace FrontierAirportBuilder.Tests;
 
 public class FlightDeskTests
 {
+    [Fact] public async Task ActivitySnapshotsIgnoreRejectedMutationsAndNeverGenerateIncome()
+    {
+        var world=World();
+        var activity=new FlightActivityStore(new MemoryEconomyStateStore());
+        await activity.InitializeAsync(world);
+        Assert.Equal("On duty",FlightPhase.Current(activity.Latest,null).Title);
+        await Assert.ThrowsAsync<InvalidOperationException>(()=>activity.ApplyAsync(_=>throw new InvalidOperationException()));
+        Assert.Same(world,activity.Latest);
+        var next=await activity.ApplyAsync(w=>EconomyKernel.AcceptJob(w,w.Jobs.First().Id,DateTimeOffset.UtcNow));
+        Assert.Same(next.World,activity.Latest);
+        Assert.Equal("Load cargo",FlightPhase.Current(next.World,null).Title);
+        Assert.Empty(FlightLog.Read(next.World).Reports);
+        Assert.Empty(next.World.FinancialLedger);
+    }
+    [Fact] public void MissionChartUsesShortArcAcrossTheDateLineAndKeepsUnknownRoutesSelectable()
+    {
+        var item=new DeskFlight("offer",DeskDestination.Jobs,"Cargo","Food","A to B","$90","Review",false);
+        Assert.Null(item.Vector);
+        Assert.Contains(item,FlightDesk.Suggestions([item]));
+        var crossing=item with { From=new("A",0,179.8),To=new("B",0,-179.8) };
+        Assert.InRange(crossing.Vector!.Value.DistanceMeters,44000,45000);
+        Assert.InRange(crossing.Vector.Value.InitialBearingDegrees,89,91);
+    }
     private static EconomyWorld World()=>EmployedCargoPrototype.Create(NamibiaLocationCatalogue.Load());
     private static AircraftMarketListing Listing(AircraftOfferKind kind) =>
         new(kind.ToString(),Guid.NewGuid(),"c152","Cessna 152",kind,4200,75,0,1,10,null,true,"Test fixture");

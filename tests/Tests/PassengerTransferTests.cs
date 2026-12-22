@@ -62,6 +62,9 @@ public sealed class PassengerTransferTests : IDisposable
         Assert.Equal(TimeSpan.FromSeconds(120).Ticks, receipt.Wage.AirborneTicks); Assert.Equal(26.67m, receipt.Amount);
         Assert.Equal(26.67m, paid.Players.Single().CachedBalance);
         var completed = paid.PassengerTransfers.Single(x => x.Id == transfer.Id);
+        var report = Assert.Single(FlightLog.Read(paid).Reports);
+        Assert.Equal(1,report.Travellers);
+        Assert.Equal(receipt.Amount,report.Net);
         Assert.Equal(PassengerTransferState.Delivered, completed.State); Assert.Equal(1, completed.PassengerCount);
         Assert.NotNull(completed.Flight!.DeliveryProof); Assert.Equal(completed.Flight.DeliveryProof!.ReadyUtc, receipt.OccurredUtc);
         Assert.Equal(cargo.Shipments, paid.Shipments); Assert.Equal(cargo.Jobs, paid.Jobs); Assert.Equal(cargo.Requirements, paid.Requirements);

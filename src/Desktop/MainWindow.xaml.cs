@@ -43,6 +43,8 @@ public partial class MainWindow : Window
         employerCatalogue=destinations;
         DataContext = model;
         Home.Navigate+=NavigateFromDesk;
+        Atlas.Navigate+=NavigateFromDesk;
+        Logbook.Navigate+=NavigateFromDesk;
         Home.FleetRequested+=()=>{FleetInner.IsSelected=true;MainTabs.SelectedItem=FleetTab;};
         if(careerReady && careerStore!=null)MainTabs.SelectedItem=DeskTab;
         model.Jobs.PropertyChanged+=(_,args)=>
@@ -78,7 +80,7 @@ public partial class MainWindow : Window
         OperationsMap.LocationSelected += key => Dispatcher.InvokeAsync(() => model.Operations.SelectMapLocation(key));
         Closing += OnClosing;
         worldTimer.Tick += async (_,_) => await RefreshWorldTimeAsync();
-        Closed += (_,_) => worldTimer.Stop();
+        Closed += (_,_) => { worldTimer.Stop(); phaseTimer.Stop(); };
         Loaded += async (_,_)=>
         {
             if(!careerReady)return;
@@ -89,6 +91,7 @@ public partial class MainWindow : Window
             await model.AircraftLoading.InitializeAsync();
             await model.Operations.RefreshAsync();
             await UpdateDeskAsync();
+            StartActivity();
             if (!model.IsDryRun) worldTimer.Start();
             WorldClock.Text = DateTimeOffset.Now.ToString("dd MMM yyyy · HH:mm · 'Local time'");
         };
@@ -151,7 +154,7 @@ public partial class MainWindow : Window
     {
         if(!IsInitialized || !ReferenceEquals(e.Source,MainTabs)||!careerReady)return;
         BuilderFooter.Visibility=ReferenceEquals(MainTabs.SelectedItem,BuilderTab)?Visibility.Visible:Visibility.Collapsed;
-        if(IsLoaded && DeskTab.IsSelected)_=UpdateDeskAsync();
+        if(IsLoaded && (DeskTab.IsSelected || MapTab.IsSelected || LogTab.IsSelected))_=UpdateDeskAsync();
         if(ReferenceEquals(MainTabs.SelectedItem,OffshoreTab)) _=model.Offshore.RefreshAsync();
         if(!model.IsDryRun && (JobsTab.IsSelected || FleetTab.IsSelected || OperationsTab.IsSelected || TrackingTab.IsSelected || ReferenceEquals(MainTabs.SelectedItem,PassengerTab) || ReferenceEquals(MainTabs.SelectedItem,CargoTab) || ReferenceEquals(MainTabs.SelectedItem,OffshoreTab)) && model.Tracking.State is (TrackingState.Disconnected or TrackingState.Error))
             _=model.Tracking.ConnectAsync();

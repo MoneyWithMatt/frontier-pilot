@@ -10,6 +10,8 @@ public sealed class CargoJourneyService(IEconomyStateStore store, IAircraftLoadi
     private readonly SemaphoreSlim gate = new(1, 1);
     private readonly FlightAttemptTracker.TransportMonitor monitor = new();
     private DateTimeOffset Now => clock?.Invoke() ?? DateTimeOffset.UtcNow;
+    public static bool AuthorizationExpired(CargoOperation plan, DateTimeOffset now) =>
+        plan.AuthorizedUtc is not {} start || now < start || now-start > TimeSpan.FromMinutes(5);
     public Func<CancellationToken, Task>? LegacyRecoveryGuard { get; init; }
     public Func<FlightAircraftIdentity, IReadOnlyList<string>, string?>? DispatchGuard { get; init; }
     public Action<AircraftLoadingSnapshot, bool>? AuthorizeHandling { get; init; }
@@ -271,7 +273,7 @@ public sealed class CargoJourneyService(IEconomyStateStore store, IAircraftLoadi
             try
             {
                 var before = (await simulator.ReadAsync(sdkRoot(), token).ConfigureAwait(false)).EnsureValid(); CheckOperation(m, p, before, false);
-                if (p.AuthorizedUtc is not {} authorized || Now < authorized || Now - authorized > TimeSpan.FromMinutes(5)) throw new InvalidOperationException("Outside authorization expired. Exit near the same aircraft and renew the pending operation's authorization.");
+                if (AuthorizationExpired(p,Now)) throw new InvalidOperationException("Outside authorization expired. Exit near the same aircraft and renew the pending operation's authorization.");
                 AuthorizeHandling?.Invoke(before, false);
                 var targets = p.Targets.Where(x => Math.Abs(before.PayloadStations.Single(s => s.Index == x.StationIndex).CurrentWeightKilograms - x.TargetKilograms) > .25m).ToDictionary(x => x.StationIndex, x => x.TargetKilograms);
                 if (!p.WriteStarted)

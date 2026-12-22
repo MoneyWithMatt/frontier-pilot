@@ -96,6 +96,15 @@ public sealed class CompleteAlphaJourneyTests : IDisposable
         Assert.Equal(50,PlayerCompanyKernel.Balance(enterprises.World!,airline.Id)-1000);Assert.Equal(ownerBefore-250,PlayerCompanyKernel.Balance(enterprises.World!,resources.Id));
         var path=Path.Combine(root,"restarted","economy-state.json");await new LocalEconomyStateStore(path).InitializeAsync(enterprises.World!);var reloaded=(await new LocalEconomyStateStore(path).LoadAsync())!;
         Assert.Equal(enterprises.World!.FinancialLedger,reloaded.FinancialLedger);Assert.Contains(reloaded.IndependentAircraft,a=>a.AirframeId==used.AirframeId&&!a.Rental);Assert.Contains(reloaded.AirportDevelopments,d=>d.CompletedUtc is not null);Assert.Contains(reloaded.CompanyServices,s=>s.JobId==serviceRequest.Id&&s.SettledUtc is not null);
+        var journal=FlightLog.Read(reloaded);
+        var airlineReport=Assert.Single(journal.Reports.Where(r=>r.Id==serviceRequest.Id));
+        Assert.Equal(200,airlineReport.Income);
+        Assert.Contains("Alpha Airways retained $50",airlineReport.Company);
+        Assert.True(airlineReport.EstimatedRent>0);
+        Assert.Equal(200-airlineReport.EstimatedRent,airlineReport.Net);
+        Assert.Contains(journal.Reports,r=>r.Income==800 && r.Ticks==TimeSpan.FromHours(2).Ticks);
+        Assert.Contains(journal.Deliveries,d=>d.Update.Contains("Airfield complete"));
+        Assert.Equal(journal.Reports,FlightLog.Read(enterprises.World).Reports);
         Assert.True(new CareerStore(Path.Combine(root,"career")).Load().IsActive);Assert.Equal(0,sim.FuelWrites);await fleet.ShutdownAsync();
     }
 }

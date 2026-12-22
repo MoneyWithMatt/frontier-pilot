@@ -3,9 +3,38 @@ using static FrontierAirportBuilder.Core.DollarDisplay;
 
 namespace FrontierAirportBuilder.Workflow;
 
-public enum DeskDestination { Jobs, Cargo, Passenger, Offshore, ContractCargo, ContractPassenger, ContractObservation, Market, Business, Sites }
+public enum DeskDestination { Jobs, Cargo, Passenger, Offshore, ContractCargo, ContractPassenger, ContractObservation, Market, Business, Sites, Fleet, Map, Log }
+public sealed record ChartPoint(string Name, double Latitude, double Longitude);
 public sealed record DeskFlight(string Id, DeskDestination Destination, string Kind, string Title, string Route,
-    string Terms, string Action, bool Active);
+    string Terms, string Action, bool Active)
+{
+    public ChartPoint? From { get; init; }
+    public ChartPoint? To { get; init; }
+    public string AirportInfo { get; init; } = "";
+    public string Place => To?.Name ?? Route;
+    public string Label => (Active ? "Accepted  ·  " : "") + Category + "  /  " + Distance;
+    public GeodesicInverse? Vector
+    {
+        get
+        {
+            if (From is not {} a || To is not {} b) return null;
+            try { return Geodesy.Inverse(new(a.Latitude,a.Longitude),new(b.Latitude,b.Longitude)); }
+            catch (ArithmeticException) { return null; }
+            catch (ArgumentOutOfRangeException) { return null; }
+        }
+    }
+    public string Bearing => Vector is {} v ? $"{v.InitialBearingDegrees:000}° true  ·  {Distance}" : Distance;
+    public bool Mapped => From != null && To != null;
+    public string Category => Destination switch
+    {
+        DeskDestination.Passenger or DeskDestination.ContractPassenger => "Passengers",
+        DeskDestination.Offshore or DeskDestination.ContractObservation => "Observation",
+        _ => "Cargo"
+    };
+    public string Distance => From is {} a && To is {} b ?
+        $"{WorldTracking.DistanceMeters(a.Latitude,a.Longitude,b.Latitude,b.Longitude)/1852:0.#} NM" +
+            (Category=="Observation" ? " to area" : "") : "Coordinates unavailable";
+}
 public sealed record DeskGoal(string Title, string Detail, string Action, DeskDestination Destination, decimal Progress);
 public sealed record DeskReceipt(string Label, string Amount, string When);
 public sealed record FlightBriefing(string Pilot, string Employer, string Terms, string Aircraft, string Funds,
@@ -14,6 +43,8 @@ public sealed record FlightBriefing(string Pilot, string Employer, string Terms,
     public string AircraftLabel => Aircraft.Length>32 && Aircraft.Contains("  ·  FP-")
         ? Aircraft[..(Aircraft.LastIndexOf("FP-",StringComparison.Ordinal)+3)]+"…"+Aircraft[^6..] : Aircraft;
     public string Heading => Flights.Any(x=>x.Active) ? "Continue your work" : "Choose your next flight";
+    public IReadOnlyList<DeskFlight> Routes { get; init; } = [];
+    public FlightLog Journal { get; init; } = FlightLog.Empty;
     public string NoReceipts => Receipts.Count==0 ? "Your first payment will appear here after you complete a flight." : "";
 }
 
@@ -31,12 +62,14 @@ public sealed class FlightDesk(IEconomyStateStore store, CareerProfile? profile,
         var terms=employer is null ? "Independent pilot" :
             $"{basis?.Identifier}   /   {employer.Role}   /   {employer.WageDisplay}"+(employer.Category=="Safari"?" + tips":"");
         var aircraft=model.Fleet.AircraftRows.FirstOrDefault(a=>a.Id==model.Fleet.SelectedAirframeId);
-        var flights=Collect(model).ToArray();
+        var routes=Collect(model).ToArray();
+        var flights=Suggestions(routes).ToArray();
         var funds=PlayerLogisticsKernel.AvailableFunds(world,Player,EmployedCargoPrototype.Currency);
         return new(profile?.PilotName??"Pilot",employer?.Name??"Independent pilot",terms,
             aircraft is null?"Choose an aircraft":$"{aircraft.Type}  ·  {aircraft.Registration}",Format(funds),
             NextGoal(world,market,funds),flights,Recent(world),
-            flights.Length>0?"":"No current offers. Connect Tracking with a flight loaded, then check destination availability in Career / Settings.");
+            flights.Length>0?"":"No current offers. Connect Tracking with a flight loaded, then check destination availability in Career / Settings.")
+            { Routes=routes, Journal=FlightLog.Read(world) };
     }
 
     private static IEnumerable<DeskFlight> Collect(BuilderViewModel m)
@@ -51,7 +84,8 @@ public sealed class FlightDesk(IEconomyStateStore store, CareerProfile? profile,
             options.Add(new(flight.Id,contract?DeskDestination.ContractObservation:DeskDestination.Offshore,
                 contract?"SURVEY  /  CONTRACT":"OBSERVATION",flight.Area.Name,flight.Base.Name+"  →  patrol  →  base",
                 $"{flight.Area.ObservationSeconds/60d:0.#} min on station  ·  {flight.WageDisplay}",
-                flight.Active?"Resume patrol":"View patrol",flight.Active));
+                flight.Active?"Resume patrol":"View patrol",flight.Active)
+                { From=new(flight.Base.Name,flight.Base.Latitude,flight.Base.Longitude), To=new(flight.Area.Name,flight.Area.Latitude,flight.Area.Longitude) });
         }
         foreach(var p in m.Passengers.Transfers.Concat(m.FreelancePassengers.Transfers))
         {
@@ -60,7 +94,8 @@ public sealed class FlightDesk(IEconomyStateStore store, CareerProfile? profile,
             if(!active && (p.State!=PassengerTransferState.Offered || p.ExpiresUtc<=now || contract&&!freelance))continue;
             options.Add(new(p.Id,contract?DeskDestination.ContractPassenger:DeskDestination.Passenger,
                 contract?"PASSENGERS  /  CONTRACT":"PASSENGERS",p.Purpose??"Passenger transfer",p.Route,
-                $"{p.PassengerCount} passengers  ·  {p.Pay}",active?"Open transfer":"View transfer",active));
+                $"{p.PassengerCount} passengers  ·  {p.Pay}",active?"Open transfer":"View transfer",active)
+                { From=new(p.Origin.Name,p.Origin.Latitude,p.Origin.Longitude), To=new(p.Destination.Name,p.Destination.Latitude,p.Destination.Longitude) });
         }
         var contracts=m.Progression.Offers.Select(c=>c.JobId).ToHashSet();
         var offers=m.Jobs.Offers.Where(c=>!contracts.Contains(c.JobId)).Concat(freelance?m.Progression.Offers:[]);
@@ -73,9 +108,14 @@ public sealed class FlightDesk(IEconomyStateStore store, CareerProfile? profile,
                 ? $"{WorldTracking.DistanceMeters(a,b,d,e)/1852:0} NM  ·  " : "";
             options.Add(new(c.JobId,active?DeskDestination.Cargo:contract?DeskDestination.ContractCargo:DeskDestination.Jobs,
                 contract?"CARGO  /  CONTRACT":"CARGO",c.CargoCategory,c.Route,
-                $"{c.CargoMassKilograms:0.##} kg  ·  {distance}{c.Payment}",active?"Open manifest":"View cargo",active));
+                $"{c.CargoMassKilograms:0.##} kg  ·  {distance}{c.Payment}",active?"Open manifest":"View cargo",active)
+                {
+                    AirportInfo=c.KnownDestinationInformation,
+                    From=c.OriginLatitude is {} lat && c.OriginLongitude is {} lon ? new(c.Origin,lat,lon) : null,
+                    To=c.DestinationLatitude is {} lat2 && c.DestinationLongitude is {} lon2 ? new(c.Destination,lat2,lon2) : null
+                });
         }
-        return Suggestions(options);
+        return options.OrderByDescending(f=>f.Active);
     }
 
     public static IEnumerable<DeskFlight> Suggestions(IReadOnlyList<DeskFlight> options)

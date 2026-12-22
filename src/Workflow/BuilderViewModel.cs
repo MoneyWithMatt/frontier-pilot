@@ -23,6 +23,7 @@ public sealed class ActionCommand(Action execute, Func<bool>? canExecute = null)
 public sealed partial class BuilderViewModel : INotifyPropertyChanged
 {
     public FlightDesk Desk { get; }
+    public FlightActivityStore Activity { get; }
     public AircraftFleetViewModel Fleet { get; }
     public AlphaProgressionViewModel Progression { get; }
     public EnterpriseViewModel Enterprises {get;}
@@ -114,7 +115,7 @@ public sealed partial class BuilderViewModel : INotifyPropertyChanged
             services.IsDryRun ? ConditionRecordingMode.Disabled : ConditionRecordingMode.Manual);
         Tracking.TelemetryChanged += ConditionRecording.ObserveConnection;
         Tracking.TelemetryChanged += sample => Fleet.ObserveTracking(sample, Tracking.CurrentLocation);
-        IEconomyStateStore economyStore = services.IsDryRun ? new MemoryEconomyStateStore() : new LocalEconomyStateStore(Path.Combine(careerRoot,"economy","economy-state.json"));
+        var economyStore = Activity = new FlightActivityStore(services.IsDryRun ? new MemoryEconomyStateStore() : new LocalEconomyStateStore(Path.Combine(careerRoot,"economy","economy-state.json")));
         Fleet.ConfigureMaintenance(economyStore);
         var employment=careerStore?.Load().Employment;
         var employer=CareerCatalogue.Employers.SingleOrDefault(x=>x.Id==employment?.EmployerId);

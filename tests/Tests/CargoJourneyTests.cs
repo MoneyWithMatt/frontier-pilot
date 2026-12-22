@@ -56,6 +56,53 @@ public sealed class CargoJourneyTests : IDisposable
         for (var i=0;i<=10;i++) await Observe(s, to.Latitude, to.Longitude);
         Assert.NotNull(s.Manifest!.Legs.Last().SettledUtc);
     }
+    [Fact] public async Task BannerFollowsTheActualPlanFlightProofAndUnloadWithoutManualArrivalRefresh()
+    {
+        var service=await Create(true);
+        var vm=new CargoJourneyViewModel(service,()=>Task.CompletedTask,_=>Places,()=>"Synthetic");
+        await vm.RefreshAsync();
+        string Phase()=>FlightPhase.Current(service.World,airframe,vm,utc:sim.Sample.ObservedUtc).Title;
+        Assert.Equal("Load cargo",Phase());
+        vm.SelectCargo(vm.Consignments.Single(c=>c.JobId=="job-mine"));
+        Assert.Equal("Choose a station",Phase());
+        vm.ChooseStation(vm.Stations.Single(s=>s.Index==6));
+        Assert.Equal("Confirm plan",Phase());
+        await vm.HandleCargoAsync();
+        Assert.Equal("Load planned",Phase());
+        Assert.Equal("Renew approval",FlightPhase.Current(service.World,airframe,vm,utc:sim.Sample.ObservedUtc.AddMinutes(6)).Title);
+        Assert.Equal("Check aircraft",FlightPhase.Current(service.World,Guid.NewGuid()).Title);
+        await vm.HandleCargoAsync();
+        Assert.Equal("Cargo loaded",Phase());
+        vm.SelectedStop=vm.Stops.Single(s=>s.Endpoint==A);
+        await vm.PrepareDepartureAsync();
+        Assert.Equal("Departure planned",Phase());
+        async Task Sample(double lon,bool ground)
+        {
+            sim.Sample=sim.Sample with{ObservedUtc=sim.Sample.ObservedUtc.AddSeconds(1),Longitude=lon,IsOnGround=ground,GroundSpeedKnots=ground?0:100};
+            await vm.ObserveAsync(sim.Sample);
+        }
+        for(int i=0;i<=10;i++)await Sample(Origin.Longitude,true);
+        await vm.PrepareDepartureAsync();
+        Assert.Equal("Ready to fly",Phase());
+        Assert.Equal("Tracking paused",FlightPhase.Current(service.World,airframe,vm,false).Title);
+        for(int i=1;i<=12;i++)await Sample(Origin.Longitude+(A.Longitude-Origin.Longitude)*i/12,false);
+        Assert.Equal("In flight",Phase());
+        for(int i=0;i<=10;i++)await Sample(A.Longitude,true);
+        Assert.Equal("Unload cargo",Phase());
+        Assert.Equal(0,Assert.Single(FlightLog.Read(service.World!).Reports).Income);
+        var row=Assert.Single(vm.Consignments.Where(c=>c.Status=="DELIVER HERE"));
+        vm.DeliverConsignment(row);
+        Assert.Equal("Confirm plan",Phase());
+        await vm.HandleCargoAsync();
+        Assert.Equal("Unload planned",Phase());
+        await vm.HandleCargoAsync();
+        var saved=(await Store.LoadAsync())!;
+        var report=Assert.Single(FlightLog.Read(saved).Reports);
+        Assert.Equal(10,report.DeliveredKg);
+        Assert.Equal(saved.Players.Single().CachedBalance,report.Net);
+        Assert.Equal("Load cargo",Phase()); // second reserved job remains
+        Assert.Equal(2,sim.Writes);
+    }
     [Theory][InlineData(false)][InlineData(true)]
     public async Task TwoDestinationsIntermediatePickupRestartAndIndependentSettlement(bool hourly)
     {
@@ -88,6 +135,12 @@ public sealed class CargoJourneyTests : IDisposable
         Assert.Equal(32,w.Inventories.Single(x=>x.LocationId==B.Id&&x.ResourceId=="food").AvailableQuantity);
         Assert.Equal(hourly?2:3,w.FinancialLedger.Count);
         Assert.Equal(hourly?2.44m:330,w.Players.Single().CachedBalance);
+        var log=FlightLog.Read(w);
+        Assert.Equal(2,log.Reports.Count);
+        Assert.Equal(w.Players.Single().CachedBalance,log.Reports.Sum(r=>r.Net));
+        Assert.Equal(42,log.Reports.Sum(r=>r.DeliveredKg));
+        Assert.Contains(log.Deliveries,x=>x.Delivered==32 && x.Stock==32);
+        Assert.Equal(log.Reports,FlightLog.Read((await Store.LoadAsync())!).Reports);
         Assert.Equal(new decimal[]{80,30,0,0,0,33},sim.Weights); Assert.Equal(0,sim.FuelWrites);
         var final=CargoDispatchDocument.Render(w,s.Manifest,"SYNTHETIC",s.Live);
         Assert.Contains("TOTAL COMMITTED CARGO: 0",final); Assert.DoesNotContain("PROPOSED / PENDING",final);
