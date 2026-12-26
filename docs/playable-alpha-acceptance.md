@@ -1,5 +1,13 @@
 # Playable alpha 0.2 — integrated acceptance report
 
+## Build 10 — geographic mission map
+
+The map opens on the latest tracking position. Without history it shows a labelled base or departure. Click a numbered airport to preview its missions. Select a flight to highlight the route, then review it on its original board. [Player guide](playable-alpha-player-guide.md)
+
+[Windows run 140](https://github.com/MoneyWithMatt/frontier-pilot/actions/runs/51909214942) tested source `c287af79927db4442163db805982580406a952d1` at clean merge `929316cc0e2ce4f9bb4cd6e8700531eae1a6ed0c` with an identical tree. Zero Release warnings or errors. All 1,049 tests passed, zero failed or skipped. Verification guards, both WPF smoke programs, offshore CLI review and packaging passed. [Windows ZIP](https://github.com/MoneyWithMatt/frontier-pilot/actions/runs/51909214942/artifacts/17897110987) · [Diagnostics](https://github.com/MoneyWithMatt/frontier-pilot/actions/runs/51909214942/artifacts/17897180756) · [Unpublished owner draft](https://github.com/MoneyWithMatt/frontier-pilot/releases/tag/untagged-adf30a409e3bd8c67ac8) · [Earlier failures, commands and hashes](handoffs/playable-alpha.md)
+
+The [overview](../evidence/playable-alpha/build10-mission-overview.png) and [Arandis airport selection](../evidence/playable-alpha/build10-mission-map.png) are actual WPF captures with synthetic tracking and jobs. The test measured the viewport centre, panned, updated tracking, recentred, clicked both ends and checked the original job ID without reserving it. Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). Uncached detail requires internet. This is a planning aid and does not qualify airports. Live MSFS verification remains pending.
+
 ## Build 9 — follow a flight and see what changed
 
 The player confirmed cargo loading on build 8. Build 9 keeps that handling workflow and adds a clickable phase banner, an interactive route chart and a flight log with debriefs, milestones and delivery outcomes. All three use existing career records. No save migration is required.

@@ -1,6 +1,34 @@
 # Playable-alpha completion handoff
 
-## Current playtest — build 9 flight experience
+## Current playtest — build 10 geographic mission map
+
+Matt requested [last-known centring and airport mission selection](../specs/mission-airports.md) on PR #11. Baseline `e5bb33b` passed [run 138](https://github.com/MoneyWithMatt/frontier-pilot/actions/runs/51016590900). Reused the existing Mapsui/OpenStreetMap prototype, validated tracking display and Flight desk routes. The map reads the current aircraft or verified walking position and retains no player coordinates of its own. Board actions remain explicit. No changes to saves, qualification, cargo or money.
+
+Local verification with SDK 8.0.424 used the project caches. The first smoke compilations caught CS0176 on the attribution handler and duplicate local names in the smoke fixture. After correcting those, the smoke project compiled cleanly and the first full working tree on `e5bb33b` passed 1,049/0/0. Hosted [run 139](https://github.com/MoneyWithMatt/frontier-pilot/actions/runs/51908828262) at `bd80a29` passed 1,049/0/0 but failed SiteUiSmoke on first map display. The WPF line received an invalid X1 before Mapsui had a usable viewport. [Failure evidence](https://github.com/MoneyWithMatt/frontier-pilot/actions/runs/51908828262/artifacts/17896128494). Deferred initial centring until the map has dimensions and guarded drawing against invalid resolution.
+
+The second local run on `bd80a29` with the viewport fix passed 1,048, failed one and skipped zero. The existing `Live_station_diagnostics_do_not_subtract_frontier_manifest_cargo` found more than one matching live station at line 444. No cargo implementation or assertion changed. The focused rerun passed all 14 and the following full run passed 1,049/0/0, zero build warnings or errors. If the intermittent failure recurs, inspect the fixture's synchronization context and delivery order of loading notifications.
+
+```powershell
+$env:DOTNET_CLI_HOME="$PWD/.tools/home"
+$env:NUGET_PACKAGES="$PWD/.tools/nuget"
+.tools/dotnet/dotnet.exe build tests/SiteUiSmoke -c Release --no-restore
+./scripts/Invoke-Verification.ps1 -Stage BuildTest -OutputDirectory .ci-output-map10/local
+./scripts/Invoke-Verification.ps1 -Stage BuildTest -OutputDirectory .ci-output-map10-b/local
+.tools/dotnet/dotnet.exe test tests/Tests -c Release --no-build --filter "FullyQualifiedName~Live_station_diagnostics_do_not_subtract_frontier_manifest_cargo|FullyQualifiedName~FlightDeskTests"
+./scripts/Invoke-Verification.ps1 -Stage BuildTest -OutputDirectory .ci-output-map10-c/local
+```
+
+[Hosted run 140](https://github.com/MoneyWithMatt/frontier-pilot/actions/runs/51909214942) verified `c287af79927db4442163db805982580406a952d1` via identical clean merge tree `929316cc0e2ce4f9bb4cd6e8700531eae1a6ed0c`. Same hosted commands as run 137 below. Release compiled with zero errors or warnings. All 1,049 tests passed with zero failures and skips. Both WPF programs, failure guards, CLI review and packaging passed. Inspected both [map screenshots](../playable-alpha-acceptance.md) from the synthetic career, including the rendered OpenStreetMap background and filtered Arandis offers.
+
+Verified the two [run archives](https://github.com/MoneyWithMatt/frontier-pilot/actions/runs/51909214942), eleven manifest entries, six [unpublished draft assets](https://github.com/MoneyWithMatt/frontier-pilot/releases/tag/untagged-adf30a409e3bd8c67ac8) and local shortcut target by SHA-256. Installed the unsigned candidate alongside build 9 and verified a private backup of 45 files. No game launch locally, personal save edits, simulator test, installation of scenery, merge or publication. Next check the [map playtest](../playable-alpha-msfs-checklist.md) in a live session with the player, including reopening the map disconnected and checking the last observation. The informational route line is omitted across the date line.
+
+```text
+8fb9542143f05bf98adb52203d9e6a3dff3c42c249d9731743bc89f23d94bab4  FrontierPilot-0.2.0-alpha.10-win-x64.zip
+067ce74cd2b4e2efdaa9cac27a5c5c1e2d10983ee8db36da3ed77d2475d1e792  diagnostics.zip
+e48a47eeb0259f393a2dcd73d0738505df9825dfa7d6ccf1396e080e80989ce7  application/FrontierPilot.exe
+```
+
+## Previous playtest — build 9 flight experience
 
 Player confirmed cargo loading on build 8. [Flight experience scope](../specs/flight-experience.md) on PR #11 adds an economy snapshot observer, phase banner, route selection chart, flight log, progress and destination stock. These are projections over existing records. No simulator writes, schema changes or new payment authority. The loader and banner share the same outside authorization expiry rule. A verified landing refreshes delivery cards without reloading a local plan on ordinary samples.
 
