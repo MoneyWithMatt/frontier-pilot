@@ -5,6 +5,34 @@ namespace FrontierAirportBuilder.Tests;
 
 public class FlightDeskTests
 {
+    [Fact] public void MapShowsLivePlayerOrAircraftAndOnlyRestoresAircraftHistory()
+    {
+        var now=DateTimeOffset.UtcNow;
+        var old=new AircraftTelemetry(now.AddHours(-1),"Test","GA",-21,16,5000,20,0,true);
+        var aircraft=old with {ObservedUtc=now, Latitude=-22};
+        var live=new TrackingWorldState(aircraft,1,1,null,PlayerControlMode.InAircraft,null,"Test").EnsureValid();
+        var walking=(live with { CurrentObjectId=2, AvatarObjectId=2, PlayerMode=PlayerControlMode.OnFoot,
+            Player=new(now,2,-22.0001,16,5000,20,true) }).EnsureValid();
+        Assert.Null(MissionMap.Position(null,null));
+        Assert.Equal(new ChartPoint("Last known aircraft",-21,16),MissionMap.Position(null,old));
+        Assert.Equal(new ChartPoint("Live aircraft",-22,16),MissionMap.Position(live,old));
+        Assert.Equal(new ChartPoint("On foot",-22.0001,16),MissionMap.Position(walking,old));
+        Assert.Equal(new ChartPoint("Last known aircraft",-22,16),MissionMap.Position(null,aircraft));
+    }
+
+    [Fact] public void AirportOffersIncludeBothDirectionsAndKeepEachBoardsExactIdentity()
+    {
+        var a=new ChartPoint("A",12,34);
+        var b=new ChartPoint("B",12,35);
+        var job=new DeskFlight("1",DeskDestination.Jobs,"Cargo","Tools","A → B","$50","Review",false){From=a,To=b};
+        var outbound=job with {Destination=DeskDestination.ContractPassenger,From=b with{Name="B airport"},To=a};
+        var loop=job with {Id="2",From=b,Active=true};
+        var stops=MissionMap.Stops([job,outbound,loop,job with{Id="3",From=null,To=null}]);
+        Assert.Equal(2,stops.Length);
+        Assert.Equal(new[]{loop,outbound,job},stops.Single(s=>s.Point==b).Choices);
+        Assert.Equal(new[]{job,outbound},stops.Single(s=>s.Point==a).Choices);
+    }
+
     [Fact] public async Task ActivitySnapshotsIgnoreRejectedMutationsAndNeverGenerateIncome()
     {
         var world=World();

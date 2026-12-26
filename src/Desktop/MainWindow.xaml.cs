@@ -154,6 +154,7 @@ public partial class MainWindow : Window
     {
         if(!IsInitialized || !ReferenceEquals(e.Source,MainTabs)||!careerReady)return;
         BuilderFooter.Visibility=ReferenceEquals(MainTabs.SelectedItem,BuilderTab)?Visibility.Visible:Visibility.Collapsed;
+        if(MapTab.IsSelected) Atlas.StartVisit();
         if(IsLoaded && (DeskTab.IsSelected || MapTab.IsSelected || LogTab.IsSelected))_=UpdateDeskAsync();
         if(ReferenceEquals(MainTabs.SelectedItem,OffshoreTab)) _=model.Offshore.RefreshAsync();
         if(!model.IsDryRun && (JobsTab.IsSelected || FleetTab.IsSelected || OperationsTab.IsSelected || TrackingTab.IsSelected || ReferenceEquals(MainTabs.SelectedItem,PassengerTab) || ReferenceEquals(MainTabs.SelectedItem,CargoTab) || ReferenceEquals(MainTabs.SelectedItem,OffshoreTab)) && model.Tracking.State is (TrackingState.Disconnected or TrackingState.Error))
@@ -196,7 +197,12 @@ public partial class MainWindow : Window
         }
     }
     private void TrackingDisplayChanged(FrontierAirportBuilder.Core.AircraftTelemetry? aircraft,FrontierAirportBuilder.Core.PlayerTelemetry? player,bool isLive) =>
-        Dispatcher.InvokeAsync(()=>{TrackingMap.Show(aircraft,player,isLive);if(isLive)_=CheckEmployerAirportsAsync();});
+        Dispatcher.InvokeAsync(()=>
+        {
+            TrackingMap.Show(aircraft,player,isLive);
+            if(MapTab.IsSelected) Atlas.UpdatePosition(MissionMap.Position(model.Tracking.World, model.Tracking.Current));
+            if(isLive)_=CheckEmployerAirportsAsync();
+        });
     private void CenterAircraft(object sender,RoutedEventArgs e)=>TrackingMap.CenterOnAircraft();
     private void CenterPlayer(object sender,RoutedEventArgs e)=>TrackingMap.CenterOnPlayer();
     private void OpenSelectedOperation(object sender,RoutedEventArgs e)
@@ -317,7 +323,7 @@ public partial class MainWindow : Window
         await model.OffshoreDiagnostic.ShutdownAsync(); await model.Offshore.ShutdownAsync(); await model.FreelanceObservation.ShutdownAsync(); await model.ConditionRecording.ShutdownAsync();
             await model.Fleet.ShutdownAsync();
         if(!resettingCareer)await model.Progression.RefreshAsync();
-        model.Tracking.Dispose();TrackingMap.Dispose();
+        model.Tracking.Dispose();TrackingMap.Dispose();Atlas.Dispose();
         closeReady=true;
         // Defer even when shutdown completed synchronously: Close cannot re-enter Closing.
         _ = Dispatcher.BeginInvoke(new Action(Close));

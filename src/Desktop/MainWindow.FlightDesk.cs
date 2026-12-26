@@ -82,7 +82,8 @@ public partial class MainWindow
             Home.DataContext=briefing;
             if (briefing!=null)
             {
-                if(MapTab.IsSelected) Atlas.Present(briefing.Routes);
+                if(MapTab.IsSelected) Atlas.Present(briefing.Routes, briefing.HomeBase,
+                    MissionMap.Position(model.Tracking.World, model.Tracking.Current));
                 if(LogTab.IsSelected)
                 {
                     Logbook.Present(briefing,openLatest||newReport);

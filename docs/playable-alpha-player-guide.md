@@ -4,7 +4,9 @@
 
 Click the status strip at the top of any career screen to open the next step. The sidebar groups flying, your fleet, your enterprise and your pilot records. After starting a career, you can find dependency setup in **Career / Settings**.
 
-**Mission map** shows the flights available from your chosen departure. Change the flight filter or select **Accepted** to find commitments. Each point sits at its true initial bearing and scaled distance from the departure. Click a numbered point again to cycle through the flights there. Use the list to find overlapping or unmapped destinations. Zoom in on a selection and use **Fit** to see the whole departure area. For patrols the distance is one way to the observation area. The chart is for comparing routes. Check terrain, fuel, runways and weather separately.
+**Mission map** opens at your last known aircraft position. With live tracking it uses your verified position on foot or the aircraft. The blue dot marks that observation. Without tracking history the map starts at your career base or an available departure. Drag to pan, scroll to zoom and click the location button above the map to return. **Fit missions** shows all matching stops.
+
+Click a numbered airport to see its flights. The first mission opens in the preview. Select another to highlight its route, then use the review button to open it on its board. Both ends are clickable, so check the departure before accepting. **Show all** clears the airport selection. Filter by departure, type or **Accepted**. Use the list for overlapping pins or flights without coordinates. Uncached OpenStreetMap detail needs internet. Lines are for comparison only. Check terrain, fuel, runways and weather separately.
 
 1. Select a flight, review its terms on the original board and accept it there.
 2. For freight, follow **Load cargo → Confirm plan → Load planned**. Green assignments are proposals. Confirm outside and apply from the cockpit.

@@ -48,6 +48,7 @@ public sealed record FlightBriefing(string Pilot, string Employer, string Terms,
         ? Aircraft[..(Aircraft.LastIndexOf("FP-",StringComparison.Ordinal)+3)]+"…"+Aircraft[^6..] : Aircraft;
     public string Heading => Flights.Any(x=>x.Active) ? "Continue your work" : "Choose your next flight";
     public IReadOnlyList<DeskFlight> Routes { get; init; } = [];
+    public ChartPoint? HomeBase { get; init; }
     public FlightLog Journal { get; init; } = FlightLog.Empty;
     public string NoReceipts => Receipts.Count==0 ? "Your first payment will appear here after you complete a flight." : "";
 }
@@ -73,7 +74,8 @@ public sealed class FlightDesk(IEconomyStateStore store, CareerProfile? profile,
             aircraft is null?"Choose an aircraft":$"{aircraft.Type}  ·  {aircraft.Registration}",Format(funds),
             NextGoal(world,market,funds),flights,Recent(world),
             flights.Length>0?"":"No current offers. Connect Tracking with a flight loaded, then check destination availability in Career / Settings.")
-            { Routes=ChartChoices(routes), Journal=FlightLog.Read(world) };
+            { Routes=ChartChoices(routes), Journal=FlightLog.Read(world),
+              HomeBase=basis is null ? null : new(basis.Identifier,basis.Latitude,basis.Longitude) };
     }
 
     public static DeskFlight[] ChartChoices(IEnumerable<DeskFlight> routes) =>

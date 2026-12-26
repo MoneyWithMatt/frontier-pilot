@@ -11,28 +11,54 @@
   </DockPanel>
   <Grid Grid.Row="1">
    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="300"/></Grid.ColumnDefinitions>
-   <Border CornerRadius="9" BorderThickness="1" BorderBrush="#40616C">
-    <Border.Background><RadialGradientBrush RadiusX=".75" RadiusY=".7"><GradientStop Color="#20434A"/><GradientStop Color="#0E202B" Offset="1"/></RadialGradientBrush></Border.Background>
-    <Grid>
-     <Canvas x:Name="Chart" ClipToBounds="True" Background="Transparent" SizeChanged="Resized" MouseWheel="Wheel"/>
-     <TextBlock x:Name="Empty" TextAlignment="Center" Margin="35" VerticalAlignment="Center" IsHitTestVisible="False"/>
-     <TextBlock Text="N  ↑" Margin="14" Foreground="#9AD6CB" FontWeight="Bold" HorizontalAlignment="Left" VerticalAlignment="Top"/>
-     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,6,4,0">
-      <Button Content="−" Click="ZoomOut" ToolTip="Zoom out"/><Button Content="+" Click="ZoomIn" ToolTip="Zoom in"/><Button Content="Fit" Click="Fit"/>
-     </StackPanel>
-     <TextBlock x:Name="Scale" IsHitTestVisible="False" Margin="14" Foreground="#A4C0CD" VerticalAlignment="Bottom" FontSize="12"/>
-    </Grid>
+   <Border CornerRadius="9" BorderThickness="1" BorderBrush="#40616C" Background="#192F39">
+    <DockPanel>
+     <DockPanel DockPanel.Dock="Top" Margin="8,0,0,0">
+      <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+       <Button Content="−" Click="ZoomOut" ToolTip="Zoom out" Padding="10,5"/>
+       <Button Content="+" Click="ZoomIn" ToolTip="Zoom in" Padding="10,5"/>
+       <Button Content="Fit missions" Click="Fit" Padding="10,5"/>
+      </StackPanel>
+      <Button x:Name="Centre" Click="Recenter" Foreground="#9FE7FF" ToolTip="Centre on the latest position" Padding="8,5" HorizontalAlignment="Left"/>
+     </DockPanel>
+     <DockPanel DockPanel.Dock="Bottom" Margin="9,5">
+      <TextBlock DockPanel.Dock="Right" FontSize="11"><Hyperlink Foreground="#ACDCD8" NavigateUri="https://www.openstreetmap.org/copyright" RequestNavigate="Attribution">© OpenStreetMap contributors</Hyperlink></TextBlock>
+      <TextBlock Foreground="#B6CCD5" FontSize="11" Text="Planning only · Map detail needs internet"/>
+     </DockPanel>
+     <Grid ClipToBounds="True">
+      <Border x:Name="MapHost"/>
+      <Canvas x:Name="Chart" ClipToBounds="True" SizeChanged="Resized"/>
+     </Grid>
+    </DockPanel>
    </Border>
-   <ListBox Grid.Column="2" x:Name="Options" SelectionChanged="FlightChanged" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+   <DockPanel Grid.Column="2">
+    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+     <Button x:Name="ClearStop" DockPanel.Dock="Right" Content="Show all" Click="ClearAirport" Margin="6,0,0,0" Padding="8,5" Visibility="Collapsed"/>
+     <TextBlock x:Name="StopName" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center"/>
+    </DockPanel>
+    <TextBlock DockPanel.Dock="Top" x:Name="Empty" Margin="0,0,0,6" Foreground="#B6CCD5"/>
+    <ListBox x:Name="Options" SelectionChanged="FlightChanged" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+    <ListBox.ItemContainerStyle>
+     <Style TargetType="ListBoxItem">
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem">
+       <Border x:Name="Row" BorderThickness="3,0,0,0" BorderBrush="Transparent" Background="Transparent"><ContentPresenter/></Border>
+       <ControlTemplate.Triggers>
+        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Row" Property="Background" Value="#233D47"/></Trigger>
+        <Trigger Property="IsSelected" Value="True"><Setter TargetName="Row" Property="Background" Value="#23483F"/><Setter TargetName="Row" Property="BorderBrush" Value="#77EAC2"/></Trigger>
+       </ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+     </Style>
+    </ListBox.ItemContainerStyle>
     <ListBox.ItemTemplate><DataTemplate>
      <StackPanel Margin="8,7">
       <TextBlock Text="{Binding Label}" Foreground="#90DDC4" FontSize="12"/>
-      <TextBlock Text="{Binding Place}" FontSize="15" FontWeight="SemiBold" Margin="0,4"/>
+      <TextBlock Text="{Binding Route}" FontSize="14" FontWeight="SemiBold" Margin="0,4"/>
       <TextBlock Text="{Binding Title}" FontSize="13"/>
       <TextBlock Text="{Binding OfferDetail}" Foreground="#C0CDD5" FontSize="12" Margin="0,3,0,0"/>
      </StackPanel>
     </DataTemplate></ListBox.ItemTemplate>
    </ListBox>
+   </DockPanel>
   </Grid>
   <Border Grid.Row="2" Style="{StaticResource Card}" DataContext="{Binding ElementName=Options,Path=SelectedItem}" Margin="0,12,0,0">
    <DockPanel>

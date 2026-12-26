@@ -143,13 +143,37 @@ internal static partial class Program
                 var atlas=(MissionMapControl)employedWindow.FindName("Atlas");
                 var pins=Descendants<Button>((Canvas)atlas.FindName("Chart")).ToArray();
                 Check(atlas.IsVisible && pins.Length>0,"Banner opens mapped routes from actual offers");
+                var mapView=(Mapsui.UI.Wpf.MapControl)((Border)atlas.FindName("MapHost")).Child;
+                var nav=mapView.Map.Navigator;
+                var mapLocation=new ChartPoint("Last known aircraft",-22.6,17.08);
+                atlas.UpdatePosition(mapLocation);
+                Pump();
+                var projectedLocation=Mapsui.Projections.SphericalMercator.FromLonLat(mapLocation.Longitude,mapLocation.Latitude);
+                Check(mapView.Map.Layers.Any() && Math.Abs(nav.Viewport.CenterX-projectedLocation.Item1)<1 &&
+                    Math.Abs(nav.Viewport.CenterY-projectedLocation.Item2)<1,"Geographic mission map centres on last known position");
+                nav.CenterOn(new Mapsui.MPoint(projectedLocation.Item1+2000,projectedLocation.Item2));
+                atlas.UpdatePosition(mapLocation with {Name="Live aircraft", Latitude=-22.61});
+                Pump();
+                Check(Math.Abs(nav.Viewport.CenterX-projectedLocation.Item1-2000)<1,"Position updates preserve manual panning");
+                ((Button)atlas.FindName("Centre")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump();
+                Check(Math.Abs(nav.Viewport.CenterX-projectedLocation.Item1)<1 && nav.Viewport.CenterY<projectedLocation.Item2,
+                    "Recentring follows the latest aircraft position");
+                Save(employedWindow,Path.Combine(folder,"mission-overview.png"));
+                pins.First().RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump();
+                Check(((ListBox)atlas.FindName("Options")).Items.Cast<DeskFlight>().SequenceEqual(((MissionStop)pins.First().Tag).Choices),
+                    "Departure marker lists the exact airport choices");
+                ((Button)atlas.FindName("ClearStop")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump();
                 pins.Last().RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump();
                 var options=(ListBox)atlas.FindName("Options");
                 var picked=(DeskFlight)options.SelectedItem;
                 Check(picked.Mapped && picked.Vector!=null,"Chart selects a flight with a projected destination");
+                Check(options.Items.Cast<DeskFlight>().SequenceEqual(((MissionStop)pins.Last().Tag).Choices),
+                    "Destination pin filters the list to matching flights");
+                await Task.Delay(750);Pump();
                 Save(employedWindow,Path.Combine(folder,"mission-map.png"));
                 ((Button)atlas.FindName("ReviewRoute")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump();
                 Check(employedModel.Jobs.ReservedJobs.Count==0 && !atlas.IsVisible,"Reviewing a map route never reserves a job");
+                Check(employedModel.Jobs.SelectedOffer?.JobId==picked.Id,"Map opens the exact selected cargo job");
                 ((TabControl)employedWindow.FindName("MainTabs")).SelectedItem=employedWindow.FindName("DeskTab");
                 await Task.Delay(150);Pump();
                 var review=Descendants<Button>(home).First(b=>b.DataContext is DeskFlight {Destination:DeskDestination.Jobs});

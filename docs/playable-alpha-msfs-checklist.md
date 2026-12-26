@@ -1,8 +1,8 @@
 # Playable alpha — manual MSFS candidate acceptance
 
-### Build 9 playtest
+### Build 10 playtest
 
-1. From **On duty**, select a mission map departure. Filter by cargo, cycle a numbered marker and check the destination against the source board. Confirm that reviewing a flight keeps it unreserved.
+1. Open **Mission map** from **On duty**. Check the location against Tracking, including after reopening without MSFS. With no history expect a base or departure. Pan and zoom while receiving updates, then use the location button and **Fit missions**. Click a departure and a destination, compare the flights with their boards and review a specific cargo job. Confirm that reviewing keeps it unreserved.
 2. Reserve the flight. Check that the top strip follows you to Aircraft and back to Cargo. Verify plan, outside confirmation, cockpit apply, loaded, prepared and recording states in order. Check for paused tracking on a safe ground disconnect.
 3. Fly a verified leg. Stay stopped at the destination. Check that the correct cargo cards become deliverable without refreshing. Inspect the debrief before unloading, then compare it with the final receipt after unloading. Check that a second stop retains unrelated cargo.
 4. Review destination stock and the progress goal. Reopen the career and compare the journal, inventory, funds and any rental debt. Separately try a passenger transfer and an observation return. Confirm the banner prompts disembarkation or sign-off before final payment.
