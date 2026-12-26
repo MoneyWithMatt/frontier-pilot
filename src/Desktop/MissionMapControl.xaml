@@ -1,0 +1,74 @@
+<UserControl x:Class="FrontierAirportBuilder.Desktop.MissionMapControl"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+ <Grid Margin="18">
+  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+  <DockPanel Margin="0,0,0,12">
+   <TextBlock Text="Mission map" FontWeight="SemiBold" FontSize="24" VerticalAlignment="Center" Margin="0,0,18,0"/>
+   <ComboBox DockPanel.Dock="Right" x:Name="Category" Width="142" SelectionChanged="FilterChanged" SelectedIndex="0" Margin="10,0,0,0">
+    <ComboBoxItem Content="All flights"/><ComboBoxItem Content="Accepted"/><ComboBoxItem Content="Cargo"/><ComboBoxItem Content="Passengers"/><ComboBoxItem Content="Observation"/>
+   </ComboBox>
+   <ComboBox x:Name="Origin" SelectionChanged="FilterChanged" ToolTip="Choose a departure airport" />
+  </DockPanel>
+  <Grid Grid.Row="1">
+   <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="300"/></Grid.ColumnDefinitions>
+   <Border CornerRadius="9" BorderThickness="1" BorderBrush="#40616C" Background="#192F39">
+    <DockPanel>
+     <DockPanel DockPanel.Dock="Top" Margin="8,0,0,0">
+      <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+       <Button Content="−" Click="ZoomOut" ToolTip="Zoom out" Padding="10,5"/>
+       <Button Content="+" Click="ZoomIn" ToolTip="Zoom in" Padding="10,5"/>
+       <Button Content="Fit missions" Click="Fit" Padding="10,5"/>
+      </StackPanel>
+      <Button x:Name="Centre" Click="Recenter" Foreground="#9FE7FF" ToolTip="Centre on the latest position" Padding="8,5" HorizontalAlignment="Left"/>
+     </DockPanel>
+     <DockPanel DockPanel.Dock="Bottom" Margin="9,5">
+      <TextBlock DockPanel.Dock="Right" FontSize="11"><Hyperlink Foreground="#ACDCD8" NavigateUri="https://www.openstreetmap.org/copyright" RequestNavigate="Attribution">© OpenStreetMap contributors</Hyperlink></TextBlock>
+      <TextBlock Foreground="#B6CCD5" FontSize="11" Text="Planning only · Map detail needs internet"/>
+     </DockPanel>
+     <Grid ClipToBounds="True">
+      <Border x:Name="MapHost"/>
+      <Canvas x:Name="Chart" ClipToBounds="True" SizeChanged="Resized"/>
+     </Grid>
+    </DockPanel>
+   </Border>
+   <DockPanel Grid.Column="2">
+    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+     <Button x:Name="ClearStop" DockPanel.Dock="Right" Content="Show all" Click="ClearAirport" Margin="6,0,0,0" Padding="8,5" Visibility="Collapsed"/>
+     <TextBlock x:Name="StopName" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center"/>
+    </DockPanel>
+    <TextBlock DockPanel.Dock="Top" x:Name="Empty" Margin="0,0,0,6" Foreground="#B6CCD5"/>
+    <ListBox x:Name="Options" SelectionChanged="FlightChanged" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+    <ListBox.ItemContainerStyle>
+     <Style TargetType="ListBoxItem">
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem">
+       <Border x:Name="Row" BorderThickness="3,0,0,0" BorderBrush="Transparent" Background="Transparent"><ContentPresenter/></Border>
+       <ControlTemplate.Triggers>
+        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Row" Property="Background" Value="#233D47"/></Trigger>
+        <Trigger Property="IsSelected" Value="True"><Setter TargetName="Row" Property="Background" Value="#23483F"/><Setter TargetName="Row" Property="BorderBrush" Value="#77EAC2"/></Trigger>
+       </ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+     </Style>
+    </ListBox.ItemContainerStyle>
+    <ListBox.ItemTemplate><DataTemplate>
+     <StackPanel Margin="8,7">
+      <TextBlock Text="{Binding Label}" Foreground="#90DDC4" FontSize="12"/>
+      <TextBlock Text="{Binding Route}" FontSize="14" FontWeight="SemiBold" Margin="0,4"/>
+      <TextBlock Text="{Binding Title}" FontSize="13"/>
+      <TextBlock Text="{Binding OfferDetail}" Foreground="#C0CDD5" FontSize="12" Margin="0,3,0,0"/>
+     </StackPanel>
+    </DataTemplate></ListBox.ItemTemplate>
+   </ListBox>
+   </DockPanel>
+  </Grid>
+  <Border Grid.Row="2" Style="{StaticResource Card}" DataContext="{Binding ElementName=Options,Path=SelectedItem}" Margin="0,12,0,0">
+   <DockPanel>
+    <Button x:Name="ReviewRoute" Content="{Binding Action}" Click="Review" Background="#166354" BorderBrush="#61C6A8" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="14,0,0,0"/>
+    <StackPanel>
+     <TextBlock Text="{Binding Route}" FontSize="17" FontWeight="SemiBold"/>
+     <WrapPanel Margin="0,4"><TextBlock Text="{Binding Bearing}" Foreground="#FFD292" Margin="0,0,16,0"/><TextBlock Text="{Binding OfferDetail}"/></WrapPanel>
+     <TextBlock Text="{Binding AirportInfo}" ToolTip="{Binding AirportInfo}" Foreground="#B2C4CF" MaxHeight="36" TextTrimming="CharacterEllipsis" FontSize="12"/>
+    </StackPanel>
+   </DockPanel>
+  </Border>
+ </Grid>
+</UserControl>

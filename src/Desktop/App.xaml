@@ -13,7 +13,7 @@
 <Style TargetType="ComboBoxItem"><Setter Property="Foreground" Value="{StaticResource TextBrush}"/><Setter Property="Padding" Value="10,7"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBoxItem"><Border x:Name="Row" Padding="{TemplateBinding Padding}" Background="Transparent"><ContentPresenter/></Border><ControlTemplate.Triggers><Trigger Property="IsHighlighted" Value="True"><Setter TargetName="Row" Property="Background" Value="#275B50"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
 <Style TargetType="TabControl"><Setter Property="Background" Value="{StaticResource PageBrush}"/><Setter Property="BorderThickness" Value="0"/><Setter Property="Foreground" Value="{StaticResource TextBrush}"/></Style>
 <Style TargetType="TabItem"><Setter Property="Foreground" Value="{StaticResource MutedBrush}"/><Setter Property="Padding" Value="16,10"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TabItem"><Border x:Name="Tab" Padding="{TemplateBinding Padding}" Background="Transparent" CornerRadius="6,6,0,0"><ContentPresenter x:Name="HeaderCaption" ContentSource="Header"/></Border><ControlTemplate.Triggers><Trigger Property="IsSelected" Value="True"><Setter TargetName="Tab" Property="Background" Value="#263B48"/><Setter TargetName="HeaderCaption" Property="TextElement.Foreground" Value="{StaticResource AccentBrush}"/></Trigger><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Tab" Property="Background" Value="#20343F"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
-<Style x:Key="Navigation" TargetType="TabControl" BasedOn="{StaticResource {x:Type TabControl}}"><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TabControl"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="164"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Border Background="#14212A" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,1,0"><DockPanel Margin="10,18"><TextBlock DockPanel.Dock="Bottom" Text="FRONTIER PILOT&#10;Prototype 0.1" FontSize="11" Foreground="{StaticResource MutedBrush}" Margin="10,20"/><TabPanel IsItemsHost="True" KeyboardNavigation.TabIndex="1"/></DockPanel></Border><ContentPresenter Grid.Column="1" x:Name="PART_SelectedContentHost" ContentSource="SelectedContent"/></Grid></ControlTemplate></Setter.Value></Setter><Setter Property="TabStripPlacement" Value="Left"/></Style>
+<Style x:Key="Navigation" TargetType="TabControl" BasedOn="{StaticResource {x:Type TabControl}}"><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TabControl"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="164"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Border Background="#14212A" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,1,0"><ScrollViewer Margin="8,10" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><TabPanel IsItemsHost="True" KeyboardNavigation.TabIndex="1"/></ScrollViewer></Border><ContentPresenter Grid.Column="1" x:Name="PART_SelectedContentHost" ContentSource="SelectedContent"/></Grid></ControlTemplate></Setter.Value></Setter><Setter Property="TabStripPlacement" Value="Left"/></Style>
 <Style TargetType="DataGrid"><Setter Property="Background" Value="{StaticResource PageBrush}"/><Setter Property="Foreground" Value="{StaticResource TextBrush}"/><Setter Property="RowBackground" Value="{StaticResource PanelBrush}"/><Setter Property="AlternatingRowBackground" Value="#1D2D38"/><Setter Property="BorderBrush" Value="{StaticResource LineBrush}"/><Setter Property="GridLinesVisibility" Value="Horizontal"/><Setter Property="HorizontalGridLinesBrush" Value="{StaticResource LineBrush}"/><Setter Property="HeadersVisibility" Value="Column"/><Setter Property="RowHeight" Value="38"/></Style>
 <Style TargetType="DataGridColumnHeader"><Setter Property="Background" Value="#223541"/><Setter Property="Foreground" Value="{StaticResource MutedBrush}"/><Setter Property="Padding" Value="8,10"/><Setter Property="BorderThickness" Value="0"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
 <Style TargetType="DataGridCell"><Setter Property="Padding" Value="8,4"/><Setter Property="BorderThickness" Value="0"/><Style.Triggers><Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="#28574F"/><Setter Property="Foreground" Value="White"/></Trigger></Style.Triggers></Style>
@@ -21,5 +21,29 @@
 <Style TargetType="Expander"><Setter Property="Foreground" Value="{StaticResource MutedBrush}"/><Setter Property="Margin" Value="0,8"/></Style>
 <Style TargetType="Separator"><Setter Property="Background" Value="{StaticResource LineBrush}"/></Style>
 <Style x:Key="Card" TargetType="Border"><Setter Property="Background" Value="{StaticResource PanelBrush}"/><Setter Property="BorderBrush" Value="{StaticResource LineBrush}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="10"/><Setter Property="Padding" Value="16"/><Setter Property="Margin" Value="0,0,0,12"/></Style>
-<Style x:Key="Title" TargetType="TextBlock"><Setter Property="FontSize" Value="19"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Margin" Value="0,0,0,10"/></Style>
+<Style x:Key="Title" TargetType="TextBlock"><Setter Property="Foreground" Value="{StaticResource TextBrush}"/><Setter Property="FontSize" Value="19"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Margin" Value="0,0,0,10"/></Style>
+<Style x:Key="FlightNavigationItem" TargetType="TabItem">
+ <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TabItem">
+  <StackPanel>
+   <TextBlock x:Name="Section" Text="{Binding Tag,RelativeSource={RelativeSource TemplatedParent}}" Foreground="#84C7B6" FontWeight="Bold" FontSize="10" Margin="10,12,0,4"/>
+   <Border x:Name="Row" Padding="10,7" CornerRadius="5" Background="Transparent">
+    <TextBlock x:Name="Caption" Text="{Binding Header,RelativeSource={RelativeSource TemplatedParent}}" FontSize="13" Foreground="#CFDDE5"/>
+   </Border>
+  </StackPanel>
+  <ControlTemplate.Triggers>
+   <Trigger Property="Tag" Value="{x:Null}"><Setter TargetName="Section" Property="Visibility" Value="Collapsed"/></Trigger>
+   <Trigger Property="Header" Value="Cargo dispatch / manifest"><Setter TargetName="Caption" Property="Text" Value="Cargo"/></Trigger>
+   <Trigger Property="Header" Value="Passenger transfers"><Setter TargetName="Caption" Property="Text" Value="Passengers"/></Trigger>
+   <Trigger Property="Header" Value="Offshore missions"><Setter TargetName="Caption" Property="Text" Value="Offshore"/></Trigger>
+   <Trigger Property="Header" Value="Businesses / Airports"><Setter TargetName="Caption" Property="Text" Value="Companies &amp; fields"/></Trigger>
+   <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Row" Property="Background" Value="#243D48"/></Trigger>
+   <Trigger Property="IsSelected" Value="True">
+    <Setter TargetName="Row" Property="Background" Value="#21524E"/>
+    <Setter TargetName="Caption" Property="Foreground" Value="#BBFFE6"/>
+    <Setter TargetName="Caption" Property="FontWeight" Value="SemiBold"/>
+   </Trigger>
+   <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Caption" Property="Opacity" Value=".55"/></Trigger>
+  </ControlTemplate.Triggers>
+ </ControlTemplate></Setter.Value></Setter>
+</Style>
 </Application.Resources></Application>

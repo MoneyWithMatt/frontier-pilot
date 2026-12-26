@@ -56,7 +56,8 @@ public static class PlayerLogisticsKernel
     public static decimal ReservedFunds(EconomyWorld world, string ownerId, string currency) => world.FinancialReservations
         .Where(x => x.OwnerEntityId == ownerId && x.CurrencyCode == currency && x.State == FinancialReservationState.Active).Sum(x => x.Amount);
     public static decimal AvailableFunds(EconomyWorld world, string ownerId, string currency) =>
-        EconomyLedger.Balance(world, ownerId, currency) - ReservedFunds(world, ownerId, currency);
+        EconomyLedger.Balance(world, ownerId, currency) - ReservedFunds(world, ownerId, currency) - AirportDevelopmentKernel.Reserved(world,ownerId) -
+        world.PassengerTransfers.Where(t=>t.EmployerId==ownerId&&t.ContractPayment is not null&&world.PlayerCompanies.Any(c=>c.Id==ownerId)&&t.State is PassengerTransferState.Offered or PassengerTransferState.Reserved or PassengerTransferState.Boarded).Sum(t=>t.ContractPayment!.Value);
 
     public static EconomyTransition Publish(EconomyWorld source, PublishOperationLogisticsRequest request)
     {
@@ -69,6 +70,7 @@ public static class PlayerLogisticsKernel
         var existing = world.LogisticsContracts.SingleOrDefault(x => x.CommandId == request.CommandId);
         if (existing is not null) return new(world, false);
         var operation = world.Operations.SingleOrDefault(x => x.Id == request.OperationId) ?? throw new InvalidOperationException("Operation does not exist.");
+        var payer = PlayerCompanyKernel.OperationPayer(world,operation);
         var site = world.Sites.Single(x => x.Id == operation.SiteId);
         if (operation.OwnerId != site.OwnerId) throw new InvalidDataException("Operation ownership is inconsistent.");
         EconomyValidation.Id(request.OriginLocationId, nameof(request.OriginLocationId));
@@ -102,7 +104,7 @@ public static class PlayerLogisticsKernel
         var cargoValue = Math.Round(request.Quantity * unitPrice, 2);
         var serviceReserve = request.RoadFallbackDelayMinutes is null ? request.PilotPayout : Math.Max(request.PilotPayout, request.RoadCost);
         var requiredFunds = serviceReserve + (direction == OperationLogisticsDirection.Import ? cargoValue : 0);
-        if (AvailableFunds(world, operation.OwnerId, price.CurrencyCode) < requiredFunds)
+        if (AvailableFunds(world, payer, price.CurrencyCode) < requiredFunds)
             throw new InvalidOperationException("Available ledger-derived funds cannot cover this contract and its fallback.");
         var stem = EconomyIds.Derive("player-logistics-", request.CommandId);
         var contractId = stem; var needId = EconomyIds.Derive("need-", stem); var requirementId = EconomyIds.Derive("requirement-", stem);
@@ -110,24 +112,24 @@ public static class PlayerLogisticsKernel
         var inventories = world.Inventories.ToArray(); inventories[inventoryIndex] = inventories[inventoryIndex] with
         { AvailableQuantity = inventories[inventoryIndex].AvailableQuantity - request.Quantity };
         var directionText = direction == OperationLogisticsDirection.Import ? "Import" : "Export";
-        var contract = new OperationLogisticsContract(contractId, request.CommandId, operation.Id, operation.OwnerId,
+        var contract = new OperationLogisticsContract(contractId, request.CommandId, operation.Id, payer,
             jobId, requirementId, shipmentId, direction, origin, destination, request.ResourceId, request.Quantity,
             unitPrice, cargoValue, request.PilotPayout, request.RoadFallbackDelayMinutes, request.RoadCost,
             request.RoadDurationMinutes, requiredFunds, OperationLogisticsContractState.Published, request.OccurredUtc,
             request.RoadFallbackDelayMinutes is null ? null : request.OccurredUtc.AddMinutes(request.RoadFallbackDelayMinutes.Value));
         var businesses = world.Businesses.ToList();
-        EnsureBusiness(businesses, operation.OwnerId, "Player operation owner", EconomicOwnerKind.Player);
+        EnsureBusiness(businesses, payer, "Player operation owner", EconomicOwnerKind.Player);
         EnsureBusiness(businesses, GatewayMarketBusinessId, "Gateway market", EconomicOwnerKind.System);
         EnsureBusiness(businesses, RoadCarrierBusinessId, "Prototype road carrier", EconomicOwnerKind.System);
         var audit = new InventoryTransaction(EconomyIds.Derive("inventory-contract-reserve-", contractId), InventoryTransactionKind.PlayerContractReserved,
             origin, request.ResourceId, -request.Quantity, jobId, request.OccurredUtc, $"{directionText} contract cargo reserved at publication.", operation.Id, request.CommandId);
         var need = new CustomerNeed(needId, destination, request.ResourceId, request.Quantity);
         var requirement = new TransportRequirement(requirementId, needId, origin, destination, request.ResourceId,
-            request.Quantity, request.PilotPayout, price.CurrencyCode, operation.OwnerId, TransportRequirementState.Open)
+            request.Quantity, request.PilotPayout, price.CurrencyCode, payer, TransportRequirementState.Open)
         { Purpose = $"PLAYER OPERATION {directionText.ToUpperInvariant()} · {site.Name}" };
-        var job = new EconomyJob(jobId, requirementId, operation.OwnerId, EmployedCargoPrototype.PlayerId, shipmentId, EconomyJobState.Offered);
+        var job = new EconomyJob(jobId, requirementId, payer, EmployedCargoPrototype.PlayerId, shipmentId, EconomyJobState.Offered);
         var reservation = new FinancialReservation(EconomyIds.Derive("financial-reservation-", contractId), contractId,
-            operation.OwnerId, requiredFunds, price.CurrencyCode, FinancialReservationState.Active, request.OccurredUtc);
+            payer, requiredFunds, price.CurrencyCode, FinancialReservationState.Active, request.OccurredUtc);
         var next = world with { Revision = world.Revision + 1, Businesses = businesses, Inventories = inventories,
             InventoryLedger = [..world.InventoryLedger, audit], Needs = [..world.Needs, need], Requirements = [..world.Requirements, requirement],
             Jobs = [..world.Jobs, job], LogisticsContracts = [..world.LogisticsContracts, contract], FinancialReservations = [..world.FinancialReservations, reservation] };

@@ -42,6 +42,11 @@ public partial class MainWindow : Window
         model = suppliedModel ?? new(dryRun ? BuilderServices.CreateDesktopDryRun() : new BuilderServices(), Environment.GetEnvironmentVariable("MSFS2024_SDK", EnvironmentVariableTarget.User) ?? Environment.GetEnvironmentVariable("MSFS2024_SDK") ?? "",careerStore:careerReady?careerStore:null,employerDestinations:destinations);
         employerCatalogue=destinations;
         DataContext = model;
+        Home.Navigate+=NavigateFromDesk;
+        Atlas.Navigate+=NavigateFromDesk;
+        Logbook.Navigate+=NavigateFromDesk;
+        Home.FleetRequested+=()=>{FleetInner.IsSelected=true;MainTabs.SelectedItem=FleetTab;};
+        if(careerReady && careerStore!=null)MainTabs.SelectedItem=DeskTab;
         model.Jobs.PropertyChanged+=(_,args)=>
         {
             if(args.PropertyName is nameof(EmployedCargoJobsViewModel.ShowOfferCompensation) or nameof(EmployedCargoJobsViewModel.ShowReservedCompensation))
@@ -53,7 +58,7 @@ public partial class MainWindow : Window
         };
         CareerPilotLabel.Text=career?.PilotName??"Prototype pilot";
         var employer=CareerCatalogue.Employers.SingleOrDefault(x=>x.Id==career?.Profile.Employment?.EmployerId);
-        EmploymentLabel.Text=employer is null?"Legacy prototype career: existing gameplay remains available.":$"{employer.Name} · {employer.Role}\n{employer.WageDisplay}\nBase: {CareerCatalogue.Bases.Single(x=>x.Id==employer.BaseId).Name}\nCompany fleet access (not ownership): {employer.Aircraft}";
+        EmploymentLabel.Text=employer is null?"Legacy prototype career: existing gameplay remains available.":$"{employer.Name} · {employer.Role}\n{employer.WageDisplay}\nBase: {CareerCatalogue.Bases.Single(x=>x.Id==employer.BaseId).Name}\nCompany-owned fleet assigned to you: {employer.Aircraft}";
         employmentDescription=EmploymentLabel.Text;
         if(employerCatalogue is not null)ShowAirportSummary();
         CompanyType.ItemsSource=CompanyAircraft.Types.Where(x=>x.Enabled&&employer?.Fleet.Contains(x.Id)==true).ToArray();
@@ -75,14 +80,18 @@ public partial class MainWindow : Window
         OperationsMap.LocationSelected += key => Dispatcher.InvokeAsync(() => model.Operations.SelectMapLocation(key));
         Closing += OnClosing;
         worldTimer.Tick += async (_,_) => await RefreshWorldTimeAsync();
-        Closed += (_,_) => worldTimer.Stop();
+        Closed += (_,_) => { worldTimer.Stop(); phaseTimer.Stop(); };
         Loaded += async (_,_)=>
         {
             if(!careerReady)return;
             await Task.WhenAll(model.RefreshAirportsAsync(),model.Tracking.InitializeAsync());
             await model.Jobs.InitializeAsync();
+            await model.Progression.RefreshAsync();
+            await model.Passengers.RefreshAsync(); await model.FreelancePassengers.RefreshAsync(); await model.Enterprises.RefreshAsync(); await model.Offshore.RefreshAsync(); await model.FreelanceObservation.RefreshAsync();
             await model.AircraftLoading.InitializeAsync();
             await model.Operations.RefreshAsync();
+            await UpdateDeskAsync();
+            StartActivity();
             if (!model.IsDryRun) worldTimer.Start();
             WorldClock.Text = DateTimeOffset.Now.ToString("dd MMM yyyy · HH:mm · 'Local time'");
         };
@@ -90,14 +99,14 @@ public partial class MainWindow : Window
     private async Task RefreshWorldTimeAsync()
     {
         WorldClock.Text = DateTimeOffset.Now.ToString("dd MMM yyyy · HH:mm · 'Local time'");
-        if (refreshingWorld || model.IsBusy || model.Jobs.IsBusy || model.Operations.IsBusy) return;
+        if (refreshingWorld || model.IsBusy || model.Jobs.IsBusy || model.Passengers.IsBusy || model.Operations.IsBusy) return;
         refreshingWorld = true;
-        try { await model.Jobs.RefreshLiveAsync(); await model.Operations.RefreshAsync(); await model.Fleet.AdvanceMaintenanceAsync(DateTimeOffset.UtcNow); }
+        try { await model.Jobs.RefreshLiveAsync(); await model.Progression.RefreshAsync(); await model.Passengers.RefreshAsync(); await model.FreelancePassengers.RefreshAsync(); await model.Enterprises.RefreshAsync(); await model.Offshore.RefreshAsync(); await model.FreelanceObservation.RefreshAsync(); await model.Operations.RefreshAsync(); await model.Fleet.AdvanceMaintenanceAsync(DateTimeOffset.UtcNow); await UpdateDeskAsync(); }
         finally { refreshingWorld = false; }
     }
     private void OpenDependencySetup(object sender,RoutedEventArgs e)
     {
-        if(model.IsBusy||model.Tracking.State is TrackingState.Connecting or TrackingState.Connected||model.AircraftLoading.IsBusy||model.Jobs.IsBusy||model.Operations.IsBusy||refreshingWorld)
+        if(model.OffshoreDiagnostic.Running||model.Offshore.Connected||model.IsBusy||model.Tracking.State is TrackingState.Connecting or TrackingState.Connected||model.AircraftLoading.IsBusy||model.Jobs.IsBusy||model.Passengers.IsBusy||model.Operations.IsBusy||refreshingWorld)
         {MessageBox.Show(this,"Disconnect from MSFS and wait for current operations to finish before changing dependency setup.");return;}
         new DependencySetupWindow(model.SdkRoot,root=>
         {
@@ -145,15 +154,20 @@ public partial class MainWindow : Window
     {
         if(!IsInitialized || !ReferenceEquals(e.Source,MainTabs)||!careerReady)return;
         BuilderFooter.Visibility=ReferenceEquals(MainTabs.SelectedItem,BuilderTab)?Visibility.Visible:Visibility.Collapsed;
-        if(!model.IsDryRun && MainTabs.SelectedIndex is 1 or 2 or 3 or 4 && model.Tracking.State is (TrackingState.Disconnected or TrackingState.Error))
+        if(MapTab.IsSelected) Atlas.StartVisit();
+        if(IsLoaded && (DeskTab.IsSelected || MapTab.IsSelected || LogTab.IsSelected))_=UpdateDeskAsync();
+        if(ReferenceEquals(MainTabs.SelectedItem,OffshoreTab)) _=model.Offshore.RefreshAsync();
+        if(!model.IsDryRun && (JobsTab.IsSelected || FleetTab.IsSelected || OperationsTab.IsSelected || TrackingTab.IsSelected || ReferenceEquals(MainTabs.SelectedItem,PassengerTab) || ReferenceEquals(MainTabs.SelectedItem,CargoTab) || ReferenceEquals(MainTabs.SelectedItem,OffshoreTab)) && model.Tracking.State is (TrackingState.Disconnected or TrackingState.Error))
             _=model.Tracking.ConnectAsync();
     }
-    private void OpenAircraftLoading(object sender,RoutedEventArgs e)=>MainTabs.SelectedIndex=2;
+    private void OpenAircraftLoading(object sender,RoutedEventArgs e)=>MainTabs.SelectedItem=FleetTab;
+    private void OpenCargoDispatch(object sender,RoutedEventArgs e)=>MainTabs.SelectedItem=CargoTab;
+    private void OpenOffshore(object sender,RoutedEventArgs e)=>MainTabs.SelectedItem=OffshoreTab;
     private async void PrepareReservedJobs(object sender,RoutedEventArgs e)
     {
         var selected=ReservedJobsList.SelectedItems.Cast<CargoJobDisplay>().ToArray();
         await model.Jobs.PrepareReservedJobsAsync(selected);
-        if(string.IsNullOrEmpty(model.Jobs.Error))MainTabs.SelectedIndex=2;
+        if(string.IsNullOrEmpty(model.Jobs.Error))MainTabs.SelectedItem=FleetTab;
     }
     private void SelectAllNumericText(object sender,KeyboardFocusChangedEventArgs e)
     { if(sender is TextBox textBox)textBox.SelectAll(); }
@@ -183,7 +197,12 @@ public partial class MainWindow : Window
         }
     }
     private void TrackingDisplayChanged(FrontierAirportBuilder.Core.AircraftTelemetry? aircraft,FrontierAirportBuilder.Core.PlayerTelemetry? player,bool isLive) =>
-        Dispatcher.InvokeAsync(()=>{TrackingMap.Show(aircraft,player,isLive);if(isLive)_=CheckEmployerAirportsAsync();});
+        Dispatcher.InvokeAsync(()=>
+        {
+            TrackingMap.Show(aircraft,player,isLive);
+            if(MapTab.IsSelected) Atlas.UpdatePosition(MissionMap.Position(model.Tracking.World, model.Tracking.Current));
+            if(isLive)_=CheckEmployerAirportsAsync();
+        });
     private void CenterAircraft(object sender,RoutedEventArgs e)=>TrackingMap.CenterOnAircraft();
     private void CenterPlayer(object sender,RoutedEventArgs e)=>TrackingMap.CenterOnPlayer();
     private void OpenSelectedOperation(object sender,RoutedEventArgs e)
@@ -274,7 +293,7 @@ public partial class MainWindow : Window
     private void NewAirport(object sender,RoutedEventArgs e){if(MayDiscardEdits())model.NewAirport();}
     private void CreateSiteFromLibrary(object sender,RoutedEventArgs e)
     { if(MayDiscardEdits()){model.NewAirport();MainTabs.SelectedItem=BuilderTab;} }
-    private void BackToMySites(object sender,RoutedEventArgs e)=>MainTabs.SelectedIndex=5;
+    private void BackToMySites(object sender,RoutedEventArgs e)=>MainTabs.SelectedItem=SitesTab;
     private async void OpenAirport(object sender,RoutedEventArgs e)
     {
         if(model.SelectedAirport is not {} airport||!MayDiscardEdits())return;
@@ -301,9 +320,10 @@ public partial class MainWindow : Window
         if(!resettingCareer && model.IsBusy){model.Cancel();return;}
         if(!resettingCareer && !MayDiscardEdits())return;
         closingRecording=true;
-        await model.ConditionRecording.ShutdownAsync();
+        await model.OffshoreDiagnostic.ShutdownAsync(); await model.Offshore.ShutdownAsync(); await model.FreelanceObservation.ShutdownAsync(); await model.ConditionRecording.ShutdownAsync();
             await model.Fleet.ShutdownAsync();
-        model.Tracking.Dispose();TrackingMap.Dispose();
+        if(!resettingCareer)await model.Progression.RefreshAsync();
+        model.Tracking.Dispose();TrackingMap.Dispose();Atlas.Dispose();
         closeReady=true;
         // Defer even when shutdown completed synchronously: Close cannot re-enter Closing.
         _ = Dispatcher.BeginInvoke(new Action(Close));
@@ -311,11 +331,11 @@ public partial class MainWindow : Window
     private async void DeleteCareer(object sender,RoutedEventArgs e)
     {
         if(careerStore is null){MessageBox.Show(this,"Career deletion is unavailable in isolated dry-run mode.");return;}
-        if(model.IsBusy||model.Jobs.IsBusy||model.Operations.IsBusy||model.AircraftLoading.IsBusy||refreshingWorld)
+        if(model.IsBusy||model.Jobs.IsBusy||model.Passengers.IsBusy||model.OffshoreDiagnostic.Running||model.Offshore.Connected||model.Operations.IsBusy||model.AircraftLoading.IsBusy||refreshingWorld)
         {MessageBox.Show(this,"Wait for the current operation to finish before deleting the career.");return;}
         const string warning="Delete this career? This resets pilot/onboarding data, money and ledger, jobs and reservations, operations and inventories, flight progress, cargo manifests, saved fuel and last-known aircraft state.\n\nSDK settings, saved site designs, installed scenery and ownership records are retained. Old career files are archived locally for recovery and diagnostics. No MSFS payload or scenery is changed.\n\nFrontier Pilot will restart at New Career. This cannot be undone from the app. Unsaved site edits will be discarded.";
         if(MessageBox.Show(this,warning,"Delete Career — destructive reset",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
-        if(model.IsBusy||model.Jobs.IsBusy||model.Operations.IsBusy||model.AircraftLoading.IsBusy||refreshingWorld)
+        if(model.IsBusy||model.Jobs.IsBusy||model.Passengers.IsBusy||model.OffshoreDiagnostic.Running||model.Offshore.Connected||model.Operations.IsBusy||model.AircraftLoading.IsBusy||refreshingWorld)
         {MessageBox.Show(this,"An operation started while confirmation was open. Let it finish and try again.");return;}
         var resetRequested=false;
         try
@@ -323,7 +343,7 @@ public partial class MainWindow : Window
             var executable=Environment.ProcessPath??throw new IOException("Application executable not found.");
             if(Process.GetProcessesByName(Process.GetCurrentProcess().ProcessName).Any(p=>p.Id!=Environment.ProcessId))
                 throw new IOException("Close other Frontier Pilot instances before deleting a career.");
-            await model.ConditionRecording.ShutdownAsync();
+            await model.OffshoreDiagnostic.ShutdownAsync(); await model.Offshore.ShutdownAsync(); await model.FreelanceObservation.ShutdownAsync(); await model.ConditionRecording.ShutdownAsync();
             await model.Fleet.ShutdownAsync();
             careerStore.RequestReset(true);resetRequested=true;worldTimer.Stop();resettingCareer=true;
             Process.Start(new ProcessStartInfo(executable,$"--career-reset-wait {Environment.ProcessId}"){UseShellExecute=false});

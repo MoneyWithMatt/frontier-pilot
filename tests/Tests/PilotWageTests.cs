@@ -65,6 +65,16 @@ public sealed class PilotWageTests
         await Assert.ThrowsAsync<InvalidOperationException>(()=>h.Tracker.ApplyCargoTransfersAsync("wage-unload","wage-unload",unload,h.Offer.DestinationLocationId,h.Offer.DestinationLatitude.Value,h.Offer.DestinationLongitude.Value,false,AircraftLoadingMode.MsfsPayloadIntegration));
         Assert.Single((await h.Economy.LoadAsync())!.FinancialLedger);
     }
+    [Fact] public async Task DebriefIncludesSafariTipExactlyOnce()
+    {
+        var h=await Harness.Create("Safari");
+        await h.Load();await h.Fly(1800);await h.Tracker.UnloadCargoAsync();
+        var world=(await h.Economy.LoadAsync())!;
+        var report=Assert.Single(FlightLog.Read(world).Reports);
+        Assert.Equal(20m,report.Tips);
+        Assert.Equal(220m,report.Net);
+        Assert.Equal(world.Players.Single().CachedBalance,report.Net);
+    }
     [Fact] public async Task CompanyOffersShowHourlyRateAndLegacyFreelanceRetainsContractReward()
     {
         var h=await Harness.Create("Safari");Assert.Equal("$400 / flight hour",h.Offer.Payment);
@@ -125,7 +135,7 @@ public sealed class PilotWageTests
         }
         finally{Directory.Delete(root,true);}
     }
-    private sealed class Harness
+    internal sealed class Harness
     {
         public MemoryEconomyStateStore Economy=new();public MemoryFlightAttemptStore Attempts=new();
         public required CareerEmployer Employer;public required EmployerDestinationCatalogue Catalogue;

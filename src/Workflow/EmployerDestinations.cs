@@ -24,6 +24,7 @@ public sealed record DestinationReviewDocument(int SchemaVersion, DestinationRev
 public sealed record DestinationDiagnostic(DestinationResearch Research, NamibiaLocation? Resolved,
     string Recognition, bool Enabled, string Reason, string[] CompatibleAircraft)
 {
+    public string[] OriginCompatibleAircraft { get; init; } = [];
     public string Employer => Research.Career;
     public string Airport => Research.VerifiedName;
     public string Identifier => Resolved?.AirportIdentifier.Value ?? Research.Identifier;
@@ -108,8 +109,9 @@ public sealed class EmployerDestinationCatalogue
             var location=Resolve(row);var review=Reviews.SingleOrDefault(x=>x.Key==row.Key);
             var origin=Base(employer);
             var recognition=location is null?string.IsNullOrWhiteSpace(row.Identifier)?"Identifier missing":"Awaiting MSFS airport lookup":location.VerificationEvidence?.Method=="SimConnectAirportCatalogue"?"Found in MSFS database; scenery uninspected":"Manual MSFS inspection recorded";
-            var reason=review is {Status:not "Approved"}?review.Status:location is null?"Check airports with MSFS running to resolve coordinates":origin is null?"Employer base awaits MSFS airport lookup":
+            var reason=location is null?"Check airports with MSFS running to resolve coordinates":origin is null?"Employer base awaits MSFS airport lookup":
                 origin.StableId==location.StableId?"Base / return only; no same-airport job":"Eligible route; aircraft/runway suitability requires pilot assessment";
+            if(location is not null&&review is {Status:not "Approved"})reason+=" · pilot report: "+review.Status+"; inspect the reported issue yourself";
             var baseCode=CareerCatalogue.Bases.Single(x=>x.Id==employer.BaseId).Identifier;
             if(SimulatorCache is {} cache)
             {
@@ -118,10 +120,12 @@ public sealed class EmployerDestinationCatalogue
                 if(cache.Problem(baseCode) is {} baseIssue)reason="Employer base: "+baseIssue;
             }
             var baseReview=Reviews.FirstOrDefault(x=>x.Key==baseCode||x.Identifier==baseCode);
-            if(baseReview is {Status:not "Approved"})reason="Employer base review: "+baseReview.Status;
-            if(reason.StartsWith("Eligible route",StringComparison.Ordinal)&&review?.CompatibleAircraft is {Length:>0} compatible&&!CompanyAircraft.Types.Any(x=>x.Enabled&&employer.Fleet.Contains(x.Id)&&compatible.Contains(x.Id)))
-                reason="No compatible aircraft in this employer's enabled fleet";
-            return new DestinationDiagnostic(row,location,recognition,reason.StartsWith("Eligible route",StringComparison.Ordinal),reason,review?.CompatibleAircraft??[]);
+            if(baseReview is {Status:not "Approved"})reason=origin is null?"Employer base awaits trustworthy coordinates":reason+" · base pilot report: "+baseReview.Status;
+            var diagnostic = new DestinationDiagnostic(row,location,recognition,reason.StartsWith("Eligible route",StringComparison.Ordinal),reason,review?.CompatibleAircraft??[])
+            { OriginCompatibleAircraft = baseReview?.CompatibleAircraft ?? [] };
+            if(diagnostic.Enabled && CompanyAircraft.Choices(employer,diagnostic,0).Count == 0)
+                diagnostic = diagnostic with { Enabled = false, Reason = "No compatible aircraft in this employer's enabled fleet for both origin and destination" };
+            return diagnostic;
         }).ToArray();
     }
 }

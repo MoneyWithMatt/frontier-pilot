@@ -1,0 +1,69 @@
+<UserControl x:Class="FrontierAirportBuilder.Desktop.FlightLogControl"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+ <ScrollViewer x:Name="JournalScroll" VerticalScrollBarVisibility="Auto">
+  <StackPanel Margin="23,20">
+   <DockPanel Margin="0,0,0,15">
+    <Button DockPanel.Dock="Right" Content="Choose next flight   ›" Click="ChooseFlight" VerticalAlignment="Center" Background="#146356"/>
+    <StackPanel>
+     <TextBlock Text="Pilot logbook" FontWeight="SemiBold" FontSize="25"/>
+     <TextBlock Text="{Binding Summary}" Foreground="#92D6C6" Margin="0,4"/>
+    </StackPanel>
+   </DockPanel>
+   <Border Style="{StaticResource Card}" BorderBrush="#407672">
+    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#214844"/><GradientStop Color="#142936" Offset="1"/></LinearGradientBrush></Border.Background>
+    <StackPanel>
+     <TextBlock Text="FLIGHT DEBRIEF" FontWeight="Bold" FontSize="11" Foreground="#89E5BF"/>
+     <TextBlock Text="{Binding EmptyHistory}" Margin="0,8,0,0"/>
+     <StackPanel x:Name="Report" DataContext="{Binding ElementName=History,Path=SelectedItem}">
+      <StackPanel.Style><Style TargetType="StackPanel"><Style.Triggers><DataTrigger Binding="{Binding}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></StackPanel.Style>
+      <DockPanel Margin="0,6,0,6">
+       <TextBlock DockPanel.Dock="Right" Text="{Binding Result}" FontWeight="SemiBold" FontSize="24" Foreground="#8FE6C1" Margin="14,0,0,0"/>
+       <TextBlock Text="{Binding Route}" FontWeight="SemiBold" FontSize="21"/>
+      </DockPanel>
+      <TextBlock Text="{Binding When}" FontSize="13" Foreground="#B2CBD2"/>
+      <TextBlock Text="{Binding Outcome}" FontSize="16" Margin="0,14,0,5"/>
+      <TextBlock Text="{Binding Breakdown}"/>
+      <TextBlock Text="{Binding Company}" Foreground="#94DEBE" Margin="0,4,0,0"/>
+      <TextBlock Text="{Binding Achievement}" Foreground="#FFD292" FontWeight="Bold" Margin="0,12,0,0"/>
+     </StackPanel>
+     <TextBlock Text="{Binding RentalNote}" FontSize="12" Foreground="#B2CBD2" Margin="0,8,0,0"/>
+    </StackPanel>
+   </Border>
+   <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+    <StackPanel>
+     <TextBlock Text="Flight history" Style="{StaticResource Title}"/>
+     <ListBox x:Name="History" MaxHeight="410" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled" Background="#13242E" BorderThickness="0">
+      <ListBox.ItemTemplate><DataTemplate>
+       <StackPanel Margin="9,7">
+        <DockPanel><TextBlock DockPanel.Dock="Right" Text="{Binding Result}" Foreground="#89E5BF"/><TextBlock Text="{Binding Kind}" FontWeight="SemiBold"/></DockPanel>
+        <TextBlock Text="{Binding Route}" Margin="0,4"/>
+        <TextBlock Text="{Binding When}" Foreground="#AEC5D3" FontSize="12"/>
+       </StackPanel>
+      </DataTemplate></ListBox.ItemTemplate>
+     </ListBox>
+     <Border Style="{StaticResource Card}" Margin="0,14,0,0"><StackPanel>
+      <TextBlock Text="CURRENT GOAL" Foreground="#78DCC1" FontSize="11" FontWeight="Bold"/>
+      <TextBlock x:Name="GoalName" FontSize="17" Margin="0,4"/>
+      <ProgressBar x:Name="GoalBar" Height="6" Background="#314855" Foreground="#70D6AC" BorderThickness="0" Margin="0,6"/>
+      <TextBlock x:Name="GoalHint"/>
+     </StackPanel></Border>
+    </StackPanel>
+    <StackPanel Grid.Column="2">
+     <TextBlock Text="Where your cargo went" Style="{StaticResource Title}"/>
+     <TextBlock Text="{Binding EmptyImpact}"/>
+     <ItemsControl ItemsSource="{Binding Deliveries}"><ItemsControl.ItemTemplate><DataTemplate>
+      <Border Style="{StaticResource Card}"><StackPanel>
+       <TextBlock Text="{Binding Location}" FontSize="16" FontWeight="SemiBold"/>
+       <TextBlock Text="{Binding Resource}" Foreground="#89E5BF" Margin="0,6,0,2"/>
+       <TextBlock Text="{Binding Summary}" FontSize="13"/>
+       <ProgressBar Value="{Binding Percent,Mode=OneWay}" Visibility="{Binding HasTarget,Converter={StaticResource BoolVisibility}}" Foreground="#6FDAB6" BorderThickness="0" Background="#314855" Height="6" Margin="0,9,0,2"/>
+       <TextBlock Text="{Binding Update}" FontSize="13" Foreground="#FFD292" Margin="0,6,0,0"/>
+      </StackPanel></Border>
+     </DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+     <TextBlock Text="Stock reflects current use and replenishment. A shortfall may already have a shipment on the way." Foreground="#94ACBC" FontSize="12"/>
+     <Button Content="Manage companies and airports" Click="OpenEnterprise" HorizontalAlignment="Left" Margin="0,10,0,0"/>
+    </StackPanel>
+   </Grid>
+  </StackPanel>
+ </ScrollViewer>
+</UserControl>
