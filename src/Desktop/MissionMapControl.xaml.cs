@@ -50,6 +50,7 @@ public partial class MissionMapControl : UserControl, IDisposable
         world.Navigator.RotationLock=true;
         map.Map=world;
         MapHost.Child=map;
+        map.Loaded+=(_,_)=>LayoutMap();
         Chart.Children.Add(route);
         Chart.Children.Add(positionDot);
         world.Navigator.ViewportChanged+=ViewportChanged;
@@ -222,7 +223,11 @@ public partial class MissionMapControl : UserControl, IDisposable
 
     private void LayoutMap()
     {
-        if (drawing || Chart.ActualWidth<1 || Chart.ActualHeight<1 || Origin.ItemsSource==null) return;
+        // The WPF overlay can be measured before Mapsui's render surface. Wait for
+        // its own size notification before consuming the initial centre request.
+        var view=map.Map.Navigator.Viewport;
+        if (drawing || Chart.ActualWidth<1 || Chart.ActualHeight<1 || Origin.ItemsSource==null ||
+            !(view.Width>0 && view.Height>0)) return;
         drawing=true;
         try
         {
@@ -241,6 +246,8 @@ public partial class MissionMapControl : UserControl, IDisposable
     private void Draw()
     {
         var view=map.Map.Navigator.Viewport;
+        if (!(view.Resolution>0) || !double.IsFinite(view.Resolution) ||
+            !double.IsFinite(view.CenterX) || !double.IsFinite(view.CenterY)) return;
         Point Screen(ChartPoint p)
         {
             var s=view.WorldToScreen(Project(p));
@@ -253,7 +260,8 @@ public partial class MissionMapControl : UserControl, IDisposable
         }
         var selected=Options.SelectedItem as DeskFlight;
         route.Visibility=Visibility.Collapsed;
-        if (selected is { From:{} from, To:{} to } && Math.Abs(from.Longitude-to.Longitude)<=180)
+        if (selected is { From:{} from, To:{} to } && Math.Abs(from.Longitude-to.Longitude)<=180 &&
+            double.IsFinite(from.Latitude) && double.IsFinite(to.Latitude))
         {
             var a=Screen(from);
             var b=Screen(to);
